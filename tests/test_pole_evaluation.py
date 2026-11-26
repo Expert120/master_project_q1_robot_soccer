@@ -14,7 +14,6 @@ CONFIG = COURSE_ROOT / "pole_task/config.json"
 MANIFEST = COURSE_ROOT / "pole_task/data/manifest.json"
 EXPECTED_STEPS = {
     "nominal-01": 675,
-    "eval-01": 671,
     "straight": 198,
     "left_turn": 298,
     "right_turn": 298,
@@ -28,10 +27,9 @@ def test_registered_references_have_the_source_step_counts_and_split():
     _, evaluation, all_cases = load_training_cases(config, manifest_path=MANIFEST)
 
     assert {case.case_id: len(case.qpos) - 1 for case in all_cases} == EXPECTED_STEPS
-    assert [case.case_id for case in evaluation] == ["eval-01"]
+    assert evaluation == []
     by_id = {case.case_id: case for case in all_cases}
     assert by_id["nominal-01"].split == "train"
-    assert by_id["eval-01"].split == "held_out"
     assert all(
         by_id[name].split == "retention"
         for name in ("straight", "left_turn", "right_turn")
@@ -43,6 +41,16 @@ def test_bundle_keeps_each_registered_course_paired_with_its_motion_clip(tmp_pat
     for index, motion_case in enumerate(motions.cases):
         assert cases[motion_case.case_id].identity == motion_case.identity
         assert (motions.poles_xy[index].numpy() == motion_case.poles_xy).all()
+
+
+def test_held_out_route_is_loaded_only_for_explicit_grading(tmp_path):
+    _, _, diagnostic_cases, _ = load_course_bundle(CONFIG, tmp_path / "diagnostic")
+    assert "eval-01" not in diagnostic_cases
+    _, motions, grading_cases, _ = load_course_bundle(
+        CONFIG, tmp_path / "grading", include_grading_cases=True
+    )
+    assert grading_cases["eval-01"].split == "held_out"
+    assert any(case.case_id == "eval-01" for case in motions.cases)
 
 
 def test_evaluation_passes_fixed_seed_zero_start_and_registered_clip(

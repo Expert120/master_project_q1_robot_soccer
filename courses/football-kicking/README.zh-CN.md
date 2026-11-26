@@ -54,3 +54,16 @@ python -m q1_soccer.verify --config courses/football-kicking/configs/smoke.json 
 ```
 
 默认在线演示可省略 `--headless --steps`。检查演示输出中的 checkpoint 路径和运行步数，便于记录与比较实验。
+
+## 课程最终评估
+
+从仓库根目录运行统一评估入口。默认每项任务 40 个 episode，nominal 与 held-out 各 20 个；种子固定，起点位置最多偏移 5 厘米、朝向最多偏移 5 度：
+
+```bash
+python -m course_evaluation --task kicking \
+  --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
+  --mode diagnostic --seed 20261103 \
+  --output logs/course-evaluation/kicking.json
+```
+
+可用 `--episodes` 指定其他正偶数次数，仍会在两类间平均分配。学生诊断结果不等同于正式评分。正式评分需由课程工作人员提供保留的种子清单，并使用 `--mode grading --seed-manifest <staff-seed-manifest.json>`；评分模式固定为 40 次且不得由队伍自选案例或种子。程序同时生成逐 episode JSON/CSV、汇总成功率及 Wilson 95% 区间、进度、完成时间和任务得分。

@@ -336,7 +336,7 @@ def evaluate(actor, cases, scene_path, *, device: str, seed: int, goal_provider=
 
 
 def gate_evaluation(reports, config):
-    for name in ("nominal-01", "eval-01"):
+    for name in ("nominal-01",):
         row = reports[name]
         if (
             not row["route_completed"]
@@ -365,7 +365,7 @@ def retention_candidate_is_safe(reports, baseline, config):
 
 def course_candidate_is_safe(reports, baseline, config):
     tolerance = float(config.get("course_regression_tolerance_m", 0.0))
-    for name in ("nominal-01", "eval-01"):
+    for name in ("nominal-01",):
         candidate, anchor = reports[name], baseline[name]
         if anchor.get("fall") or anchor.get("pole_collision"):
             if candidate["steps"] < anchor["steps"]:
@@ -427,10 +427,10 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
     torch.set_num_threads(max(1, min(8, torch.get_num_threads())))
 
     nominal = load_course("nominal-01", manifest_path=manifest_path)
-    heldout = load_course("eval-01", manifest_path=manifest_path)
+    validation_case = nominal
     retention = [case_from_retention(name) for name in config["retention_case_ids"]]
-    cases = [nominal, heldout, *retention]
-    max_evaluation_steps = nominal.control_steps + heldout.control_steps + sum(
+    cases = [nominal, *retention]
+    max_evaluation_steps = nominal.control_steps + sum(
         len(row.qpos) - 1 for row in retention
     )
     training_cases = select_training_cases(cases, config)
@@ -441,8 +441,8 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
             * row.control_steps
             for row in training_cases
         )
-        + int(config["held_out_validation_episodes"]) * heldout.control_steps
-        + nominal.control_steps + heldout.control_steps
+        + int(config["held_out_validation_episodes"]) * validation_case.control_steps
+        + nominal.control_steps
         + sum(len(row.qpos) - 1 for row in retention)
         + maximum_evaluations * max_evaluation_steps
     )
@@ -505,7 +505,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
         "data_manifest_sha256": digest(manifest_path),
         "data_split": {
             "train": {row.case_id: row.identity for row in training_cases},
-            "held_out": [heldout.identity],
+            "validation": [validation_case.identity],
             "retention": {row.case_id: row.sha256 for row in retention},
         },
         "budgets": {
@@ -523,7 +523,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
     (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
 
     validation = collect_episodes(
-        baseline, heldout, run_dir / "heldout.xml", int(config["held_out_validation_episodes"]),
+        baseline, validation_case, run_dir / "validation.xml", int(config["held_out_validation_episodes"]),
         seed=seed + 10000, device=device, exploration=0.02, goal_provider=goal_provider,
     )
     training = []
@@ -550,9 +550,9 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
         atomic_json(run_dir / "identity.json", identity)
         return run_dir
     train_replay = make_replay(training, robot, clip_by_case, device)
-    heldout_replay = make_replay(validation, robot, clip_by_case, device)
+    validation_replay = make_replay(validation, robot, clip_by_case, device)
     (run_dir / "replay").mkdir()
-    for split, episodes in (("train", training), ("heldout", validation)):
+    for split, episodes in (("train", training), ("validation", validation)):
         for index, episode in enumerate(episodes):
             np.savez_compressed(
                 run_dir / "replay" / f"{split}-{index:04d}.npz",
@@ -572,7 +572,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
             batch = train_replay.sample(int(config["batch_size"]), window=8, history=1)
             algorithm.fit_model(batch)
         model_metrics = sample_model_metrics(
-            algorithm, heldout_replay, count=int(config["held_out_validation_episodes"]) * 128,
+            algorithm, validation_replay, count=int(config["held_out_validation_episodes"]) * 128,
             batch_size=int(config["batch_size"]),
         )
         for _ in range(int(config["critic_warmup_updates"])):
@@ -602,7 +602,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
         return run_dir
 
     course_baseline = evaluate(
-        baseline, [nominal, heldout], run_dir / "course-baseline.xml",
+        baseline, [nominal], run_dir / "course-baseline.xml",
         device=device, seed=seed + 20000, goal_provider=goal_provider,
     )
     retention_baseline = evaluate(
@@ -661,7 +661,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
             atomic_json(run_dir / "stop_reason.json", stop)
             break
         reports = evaluate(
-            actor, [nominal, heldout, *retention], nominal_scene,
+            actor, [nominal, *retention], nominal_scene,
             device=device, seed=seed + 30000, goal_provider=goal_provider,
         )
         env_steps += sum(row["steps"] for row in reports.values())
@@ -677,7 +677,7 @@ def train(config_path: Path, resume_checkpoint: Path | None = None) -> Path:
             break
         accepted_state = deepcopy(actor.state_dict())
         accepted_actor = deepcopy(actor).eval()
-        score = reports["nominal-01"]["root_xy_rmse_m"] + reports["eval-01"]["root_xy_rmse_m"]
+        score = reports["nominal-01"]["root_xy_rmse_m"]
         latest = checkpoint_payload(
             actor, world, critic, algorithm, config, identity,
             update=update, stage="actor", gates=gates, evaluation=reports,

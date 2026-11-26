@@ -61,3 +61,16 @@ python -m q1_soccer.verify --config courses/football-kicking/configs/smoke.json 
 ```
 
 For an interactive demonstration, omit `--headless --steps`. Check the checkpoint path and number of steps in the output to record and compare experiments.
+
+## Course Evaluation
+
+From the repository root, run the shared evaluator. The default is 40 episodes per task, split evenly between nominal and held-out. Seeds are deterministic; each start is perturbed by at most 5 cm and 5 degrees:
+
+```bash
+python -m course_evaluation --task kicking \
+  --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
+  --mode diagnostic --seed 20261103 \
+  --output logs/course-evaluation/kicking.json
+```
+
+Use `--episodes` for another positive even count in diagnostic mode. Diagnostic output is not an official grade. Official grading requires a staff-provided reserved seed manifest and `--mode grading --seed-manifest <staff-seed-manifest.json>`; grading always uses 40 episodes. The evaluator writes per-episode JSON/CSV and a summary with success rates, Wilson 95% intervals, progress, successful completion times, and task score.
