@@ -70,13 +70,12 @@ python -m pole_task.play \
 
 ## 课程最终评估
 
-从仓库根目录运行统一评估入口。默认每项任务 40 个 episode，分成两组各 20 次；每次使用不同固定种子，小幅改变起点（最多 5 厘米）和朝向（最多 5 度）。学生诊断只使用公开的 nominal 路线；不会加载正式留出的 `eval-01` 路线：
+从仓库根目录运行统一评估入口。评测期间控制台会逐回合显示进度条和已用时间。每项任务默认跑 40 次，全部使用仓库固定的种子（20261103 至 20261142）。每次起点位置偏移最多 5 厘米，朝向偏移最多 5 度。 绕杆统一使用公开的 `nominal-01` 路线。
 
 ```bash
 python -m course_evaluation --task pole-weaving \
   --checkpoint logs/q1-pole-weaving/run-<timestamp>/best.pt \
-  --mode diagnostic --seed 20261103 \
   --output logs/course-evaluation/pole-weaving.json
 ```
 
-诊断模式可用 `--episodes` 指定其他正偶数次数。正式评分由课程工作人员在提交后提供保留种子清单，并使用 `--mode grading --seed-manifest <staff-seed-manifest.json>`；此模式会加载 `eval-01`，固定运行 20 次 nominal 和 20 次 held-out。输出包括逐 episode JSON/CSV、通过杆数、完成时间、终点误差、轨迹 RMSE、碰撞、摔倒及汇总统计。
+提交作业时保留默认 40 次，并提交最终 checkpoint 完整运行生成的 JSON 和 CSV。报告记录每次的种子、初始条件和结果，以及成功率、进度、完成时间和 15 分制自评任务分。可用 `--episodes N` 指定 1–40 次，用于诊断。

@@ -46,8 +46,8 @@ checkpoint 都不会作为替代权重。本项目训练得到的 checkpoint 可
 
 ## 数据划分
 
-`courses/pole-weaving/pole_task/data/manifest.json` 将 `nominal-01`（675 个控制步）和正式留出的 `eval-01`
-（671 个控制步）与其有序杆位布局对应起来。`eval-01` 仅由工作人员在提交后进行正式评分时加载；训练、checkpoint 选择和学生诊断均不读取该路线。
+`courses/pole-weaving/pole_task/data/manifest.json` 将 `nominal-01`（675 个控制步）和验收路线 `eval-01`
+（671 个控制步）与其有序杆位布局对应起来。课程自评的 40 次试验都使用 `nominal-01`，起点扰动由仓库固定种子生成。`eval-01` 仍可用于单独的路线验收。
 `straight`、`left_turn` 和 `right_turn` 是训练及固定步态保持测试使用的参考轨迹。每条参考轨迹和
 路线布局都记录了对应哈希。
 

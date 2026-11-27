@@ -57,13 +57,12 @@ python -m q1_soccer.verify --config courses/football-kicking/configs/smoke.json 
 
 ## 课程最终评估
 
-从仓库根目录运行统一评估入口。默认每项任务 40 个 episode，nominal 与 held-out 各 20 个；种子固定，起点位置最多偏移 5 厘米、朝向最多偏移 5 度：
+从仓库根目录运行统一评估入口。评测期间控制台会逐回合显示进度条和已用时间。每项任务默认跑 40 次，全部使用仓库固定的种子（20261103 至 20261142）。每次起点位置偏移最多 5 厘米，朝向偏移最多 5 度。
 
 ```bash
 python -m course_evaluation --task kicking \
   --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
-  --mode diagnostic --seed 20261103 \
   --output logs/course-evaluation/kicking.json
 ```
 
-可用 `--episodes` 指定其他正偶数次数，仍会在两类间平均分配。学生诊断结果不等同于正式评分。正式评分需由课程工作人员提供保留的种子清单，并使用 `--mode grading --seed-manifest <staff-seed-manifest.json>`；评分模式固定为 40 次且不得由队伍自选案例或种子。程序同时生成逐 episode JSON/CSV、汇总成功率及 Wilson 95% 区间、进度、完成时间和任务得分。
+提交作业时保留默认 40 次，并提交最终 checkpoint 完整运行生成的 JSON 和 CSV。报告记录每次的种子、初始条件和结果，以及成功率、进度、完成时间和 15 分制自评任务分。可用 `--episodes N` 指定 1–40 次，用于诊断。

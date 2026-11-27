@@ -5,17 +5,98 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
 
-from .protocol import DEFAULT_EPISODES, evaluation_plan, summarize, write_reports
+from .protocol import (
+    DEFAULT_EPISODES,
+    DEFAULT_POSITION_JITTER_M,
+    DEFAULT_YAW_JITTER_DEG,
+    evaluation_plan,
+    summarize,
+    write_reports,
+)
+
+KICKING_DURATION_S = 60.0
+
+
+def _print_episode_progress(task: str, completed: int, total: int, started_at: float) -> None:
+    width = 24
+    filled = round(width * completed / total)
+    bar = "█" * filled + "░" * (width - filled)
+    elapsed = time.monotonic() - started_at
+    print(
+        f"\r{task} 测评 [{bar}] {completed}/{total}  已用时 {elapsed:.0f}s",
+        end="\n" if completed == total else "",
+        file=sys.stderr,
+        flush=True,
+    )
 
 
 def _checkpoint_identity(path: Path) -> dict:
     path = Path(path).resolve()
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     return {"checkpoint_path": str(path), "checkpoint_sha256": digest}
+
+
+def format_console_report(result: dict, json_path: Path, csv_path: Path) -> str:
+    """Format a concise human-readable summary for both course tasks."""
+    task = result["task"]
+    summary = result["overall"]
+    checkpoint = Path(result["checkpoint"]["checkpoint_path"]).name
+    seeds = [row["seed"] for row in result["episodes"] if row.get("seed") is not None]
+    seed_range = f"{min(seeds)}–{max(seeds)}" if seeds else "N/A"
+    interval = summary["success_rate_ci95_wilson"]
+    interval_text = (
+        f"{100 * interval[0]:.1f}%–{100 * interval[1]:.1f}%" if interval else "N/A"
+    )
+    completion_time = summary["mean_successful_completion_time_s"]
+    completion_text = f"{completion_time:.1f} s" if completion_time is not None else "N/A"
+    lines = [
+        f"Q1 测评报告 · {'踢球' if task == 'kicking' else 'S 型绕杆'}",
+        f"Checkpoint  {checkpoint}  |  评测回合  {summary['episodes']}  |  固定种子  {seed_range}",
+        "",
+        "结果",
+        f"  成功率       {100 * summary['success_rate']:.1f}% ({summary['successes']}/{summary['episodes']})   Wilson 95% CI: {interval_text}",
+        f"  平均进度     {summary['mean_progress']:.2f} / 1.00",
+        f"  任务得分     {result['task_score_out_of_15']:.1f} / 15",
+        f"  平均完成时间  {completion_text}           成功回合 {summary['successful_completion_time_count']}",
+        "",
+        "任务指标",
+    ]
+    counts = summary["event_counts"]
+    means = summary["diagnostic_means"]
+    if task == "kicking":
+        lines.append(
+            "  有效踢球  {}/{}   进球 {}/{}   摔倒 {}/{}".format(
+                counts.get("effective_kick", 0), summary["episodes"],
+                counts.get("goal", 0), summary["episodes"],
+                counts.get("fall", 0), summary["episodes"],
+            )
+        )
+        lines.append(
+            "  超时      {}/{}   出界 {}/{}".format(
+                counts.get("timeout", 0), summary["episodes"],
+                counts.get("out_of_bounds", 0), summary["episodes"],
+            )
+        )
+    else:
+        lines.append(
+            f"  正确通过杆数  {means.get('poles_correctly_passed', 0):.2f} / 3   "
+            f"终点误差 {means.get('endpoint_distance_m', 0):.2f} m   "
+            f"轨迹 RMSE {means.get('root_xy_rmse_m', 0):.2f} m"
+        )
+        lines.append(
+            "  碰撞 {}/{}   摔倒 {}/{}".format(
+                counts.get("pole_collision", 0), summary["episodes"],
+                counts.get("fall", 0), summary["episodes"],
+            )
+        )
+    lines.extend(["", "报告文件", f"  JSON  {json_path}", f"  CSV   {csv_path}"])
+    return "\n".join(lines)
 
 
 def kicking_verified_success(cause, touched, post_touch_progress_m, first_touch_s, elapsed_s):
@@ -79,7 +160,6 @@ def _kicking_episode(player, case, plan_row: dict, *, duration_s: float) -> dict
     return {
         "task": "kicking",
         "case_id": plan_row["case_id"],
-        "split": plan_row["split"],
         "seed": plan_row["seed"],
         "initial_conditions": {
             "base_case": {key: case[key] for key in ("distance", "heading_degrees", "ball_xy")},
@@ -120,18 +200,17 @@ def evaluate_kicking(checkpoint: Path, plan: list[dict], *, duration_s: float) -
     player = playback.player
     base_cases = fixed_cases()
     rows = []
-    per_split_index = {"nominal": 0, "held_out": 0}
-    for plan_row in plan:
-        index = per_split_index[plan_row["split"]] % len(base_cases)
-        per_split_index[plan_row["split"]] += 1
-        base_case = base_cases[index]
+    started_at = time.monotonic()
+    total = len(plan)
+    print(f"开始踢球测评，共 {total} 回合。", file=sys.stderr, flush=True)
+    for index, plan_row in enumerate(plan):
+        base_case = base_cases[index % len(base_cases)]
         try:
             row = _kicking_episode(player, base_case, plan_row, duration_s=duration_s)
         except Exception as exc:
             row = {
                 "task": "kicking",
                 "case_id": plan_row["case_id"],
-                "split": plan_row["split"],
                 "seed": plan_row["seed"],
                 "success": False,
                 "progress": 0.0,
@@ -147,10 +226,11 @@ def evaluate_kicking(checkpoint: Path, plan: list[dict], *, duration_s: float) -
         row["checkpoint"] = identity
         row["episode"] = plan_row["episode"]
         rows.append(row)
+        _print_episode_progress("踢球", index + 1, total, started_at)
     return rows, identity
 
 
-def evaluate_pole(checkpoint: Path, plan: list[dict], *, mode: str, device: str, output: Path) -> tuple[list[dict], dict]:
+def evaluate_pole(checkpoint: Path, plan: list[dict], *, device: str, output: Path) -> tuple[list[dict], dict]:
     from pole_task.inference import load_pole_actor
     from pole_task.source_playback import load_course_bundle
     from pole_task.source_runtime import run_source_episode
@@ -161,21 +241,15 @@ def evaluate_pole(checkpoint: Path, plan: list[dict], *, mode: str, device: str,
         Path("courses/pole-weaving/pole_task/config.json"),
         output_dir,
         device=device,
-        include_grading_cases=mode == "grading",
+        include_grading_cases=False,
     )
-    nominal_case = next(case for case in cases.values() if case.case_id == "nominal-01")
-    held_out_case = (
-        next(case for case in cases.values() if case.split == "held_out")
-        if mode == "grading" else nominal_case
-    )
-    case_by_split = {
-        "nominal": nominal_case,
-        "held_out": held_out_case,
-    }
+    case = cases["nominal-01"]
     clip_by_identity = {case.identity: index for index, case in enumerate(motions.cases)}
     rows = []
-    for plan_row in plan:
-        case = case_by_split[plan_row["split"]]
+    started_at = time.monotonic()
+    total = len(plan)
+    print(f"开始绕杆测评，共 {total} 回合。", file=sys.stderr, flush=True)
+    for index, plan_row in enumerate(plan):
         try:
             episode = run_source_episode(
                 actor,
@@ -205,7 +279,6 @@ def evaluate_pole(checkpoint: Path, plan: list[dict], *, mode: str, device: str,
         result.update({
             "task": "pole-weaving",
             "case_id": plan_row["case_id"],
-            "split": plan_row["split"],
             "seed": plan_row["seed"],
             "episode": plan_row["episode"],
             "checkpoint": identity,
@@ -222,6 +295,7 @@ def evaluate_pole(checkpoint: Path, plan: list[dict], *, mode: str, device: str,
             ),
         })
         rows.append(result)
+        _print_episode_progress("绕杆", index + 1, total, started_at)
     return rows, identity
 
 
@@ -229,54 +303,30 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--task", choices=("kicking", "pole-weaving"), required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--mode", choices=("diagnostic", "grading"), default="diagnostic")
     parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES)
-    parser.add_argument("--seed", type=int, default=20261103)
-    parser.add_argument("--seed-manifest", type=Path)
-    parser.add_argument("--position-jitter-m", type=float, default=0.05)
-    parser.add_argument("--yaw-jitter-deg", type=float, default=5.0)
-    parser.add_argument("--duration", type=float, default=60.0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
-    if args.duration <= 0:
-        parser.error("--duration must be positive")
-    if args.mode == "grading" and args.seed_manifest is None:
-        parser.error("official grading requires a staff-provided --seed-manifest")
-    manifest = json.loads(args.seed_manifest.read_text()) if args.seed_manifest else None
-    plan = evaluation_plan(
-        task=args.task,
-        episodes=args.episodes,
-        seed=args.seed,
-        mode=args.mode,
-        position_jitter_m=args.position_jitter_m,
-        yaw_jitter_deg=args.yaw_jitter_deg,
-        seed_manifest=manifest,
-    )
+    try:
+        plan = evaluation_plan(task=args.task, episodes=args.episodes)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.task == "kicking":
-        rows, checkpoint_identity = evaluate_kicking(args.checkpoint, plan, duration_s=args.duration)
+        rows, checkpoint_identity = evaluate_kicking(args.checkpoint, plan, duration_s=KICKING_DURATION_S)
     else:
         rows, checkpoint_identity = evaluate_pole(
-            args.checkpoint, plan, mode=args.mode, device=args.device, output=args.output
+            args.checkpoint, plan, device=args.device, output=args.output
         )
-    result = summarize(rows, task=args.task, mode=args.mode, checkpoint=checkpoint_identity)
+    mode = "self_assessment" if args.episodes == DEFAULT_EPISODES else "diagnostic"
+    result = summarize(rows, task=args.task, mode=mode, checkpoint=checkpoint_identity)
     result["config"] = {
         "episodes": args.episodes,
-        "seed_start": None if manifest else args.seed,
-        "seed_manifest_sha256": hashlib.sha256(args.seed_manifest.read_bytes()).hexdigest() if args.seed_manifest else None,
-        "position_jitter_m": args.position_jitter_m,
-        "yaw_jitter_deg": args.yaw_jitter_deg,
-        "duration_s": args.duration if args.task == "kicking" else None,
+        "position_jitter_m": DEFAULT_POSITION_JITTER_M,
+        "yaw_jitter_deg": DEFAULT_YAW_JITTER_DEG,
+        "duration_s": KICKING_DURATION_S if args.task == "kicking" else None,
     }
     json_path, csv_path = write_reports(result, args.output)
-    print(json.dumps({
-        "task": args.task,
-        "mode": args.mode,
-        "task_score_out_of_15": result["task_score_out_of_15"],
-        "success_rate": result["overall"]["success_rate"],
-        "json": str(json_path),
-        "csv": str(csv_path),
-    }, indent=2))
+    print(format_console_report(result, json_path, csv_path))
     return 0
 
 

@@ -40,13 +40,12 @@ def test_kicking_adapter_loads_student_checkpoint_without_changing_cwd(tmp_path,
     assert Path.cwd() == original_cwd
 
 
-def test_default_plan_has_balanced_unique_reproducible_small_perturbations():
+def test_default_plan_has_40_fixed_seeds_and_reproducible_perturbations():
     plan = evaluation_plan(task="kicking")
     assert len(plan) == 40
-    assert sum(row["split"] == "nominal" for row in plan) == 20
-    assert sum(row["split"] == "held_out" for row in plan) == 20
-    assert len({row["seed"] for row in plan}) == 40
+    assert [row["seed"] for row in plan] == list(range(20261103, 20261143))
     assert plan == evaluation_plan(task="kicking")
+    assert plan[:3] == evaluation_plan(task="kicking", episodes=3)
     assert all(
         row["position_offset_xy_m"][0] ** 2 + row["position_offset_xy_m"][1] ** 2 <= 0.05 ** 2
         for row in plan
@@ -54,39 +53,17 @@ def test_default_plan_has_balanced_unique_reproducible_small_perturbations():
     assert all(abs(row["yaw_offset_deg"]) <= 5 for row in plan)
 
 
-@pytest.mark.parametrize("episodes", [0, -2, 3])
-def test_plan_rejects_nonpositive_or_odd_counts(episodes):
+@pytest.mark.parametrize("episodes", [0, -2])
+def test_plan_rejects_nonpositive_counts(episodes):
     with pytest.raises(ValueError):
         evaluation_plan(task="pole-weaving", episodes=episodes)
 
 
-def test_grading_requires_fixed_count_and_staff_seed_manifest():
-    with pytest.raises(ValueError, match="exactly 40"):
-        evaluation_plan(task="kicking", episodes=20, mode="grading")
-    manifest = {
-        "task": "kicking",
-        "mode": "grading",
-        "episodes": [
-            {
-                "case_id": f"case-{index}",
-                "split": "nominal" if index < 20 else "held_out",
-                "seed": 1000 + index,
-                "position_offset_xy_m": [0, 0],
-                "yaw_offset_deg": 0,
-            }
-            for index in range(40)
-        ],
-    }
-    plan = evaluation_plan(task="kicking", mode="grading", seed_manifest=manifest)
-    assert len(plan) == 40
-    assert plan[-1]["seed"] == 1039
-
-
 def test_summary_uses_course_score_all_trials_and_wilson_interval(tmp_path):
     rows = [
-        {"task": "kicking", "split": "nominal", "success": True, "progress": 1.0,
+        {"task": "kicking", "success": True, "progress": 1.0,
          "completion_time_s": 4.0, "verified_success": True},
-        {"task": "kicking", "split": "held_out", "success": False, "progress": 0.5,
+        {"task": "kicking", "success": False, "progress": 0.5,
          "completion_time_s": None, "failure_reason": "fall", "fall": True},
     ]
     result = summarize(rows, task="kicking", mode="diagnostic", checkpoint={"id": "cp"})
@@ -94,7 +71,7 @@ def test_summary_uses_course_score_all_trials_and_wilson_interval(tmp_path):
     assert result["overall"]["mean_progress"] == pytest.approx(0.75)
     assert result["overall"]["success_rate_ci95_wilson"] == wilson_interval(1, 2)
     assert result["overall"]["successful_completion_time_count"] == 1
-    assert result["held_out"]["failure_causes"] == {"fall": 1}
+    assert result["overall"]["failure_causes"] == {"fall": 1}
     json_path, csv_path = write_reports(result, tmp_path / "report.json")
     assert json.loads(json_path.read_text())["task"] == "kicking"
     assert csv_path.is_file()
@@ -102,7 +79,7 @@ def test_summary_uses_course_score_all_trials_and_wilson_interval(tmp_path):
 
 def test_zero_successes_reports_no_completion_time():
     result = summarize(
-        [{"task": "pole-weaving", "split": "held_out", "success": False, "progress": 0.0}],
+        [{"task": "pole-weaving", "success": False, "progress": 0.0}],
         task="pole-weaving",
         mode="diagnostic",
         checkpoint={},

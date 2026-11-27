@@ -78,13 +78,12 @@ Course models are not included in the repository. After changing the algorithm, 
 
 ## Course Evaluation
 
-From the repository root, run the shared evaluator. The default is 40 episodes per task, split into two groups of 20. Each uses a distinct deterministic seed and a small start perturbation capped at 5 cm and 5 degrees. Student diagnostics use the public nominal route and never load the official held-out `eval-01` route:
+Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees. All pole-weaving episodes use the public `nominal-01` route.
 
 ```bash
 python -m course_evaluation --task pole-weaving \
   --checkpoint logs/q1-pole-weaving/run-<timestamp>/best.pt \
-  --mode diagnostic --seed 20261103 \
   --output logs/course-evaluation/pole-weaving.json
 ```
 
-Diagnostic mode accepts another positive even count through `--episodes`. After submission, staff provide the reserved seed manifest and run `--mode grading --seed-manifest <staff-seed-manifest.json>`; this mode loads `eval-01` and runs 20 nominal plus 20 held-out episodes. Outputs include per-episode JSON/CSV, poles passed, completion time, endpoint error, trajectory RMSE, collisions, falls, and summary statistics.
+For the assignment, keep the default 40 episodes and submit the complete JSON and CSV from a complete run of the final checkpoint. The reports record each seed, initial conditions, outcome, success rate, progress, completion time, and the self-assessed task score out of 15. Use `--episodes N` with a value from 1 to 40 for diagnostics.

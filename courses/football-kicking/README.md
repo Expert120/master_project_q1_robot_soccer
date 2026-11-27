@@ -64,13 +64,12 @@ For an interactive demonstration, omit `--headless --steps`. Check the checkpoin
 
 ## Course Evaluation
 
-From the repository root, run the shared evaluator. The default is 40 episodes per task, split evenly between nominal and held-out. Seeds are deterministic; each start is perturbed by at most 5 cm and 5 degrees:
+Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees.
 
 ```bash
 python -m course_evaluation --task kicking \
   --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
-  --mode diagnostic --seed 20261103 \
   --output logs/course-evaluation/kicking.json
 ```
 
-Use `--episodes` for another positive even count in diagnostic mode. Diagnostic output is not an official grade. Official grading requires a staff-provided reserved seed manifest and `--mode grading --seed-manifest <staff-seed-manifest.json>`; grading always uses 40 episodes. The evaluator writes per-episode JSON/CSV and a summary with success rates, Wilson 95% intervals, progress, successful completion times, and task score.
+For the assignment, keep the default 40 episodes and submit the complete JSON and CSV from a complete run of the final checkpoint. The reports record each seed, initial conditions, outcome, success rate, progress, completion time, and the self-assessed task score out of 15. Use `--episodes N` with a value from 1 to 40 for diagnostics.
