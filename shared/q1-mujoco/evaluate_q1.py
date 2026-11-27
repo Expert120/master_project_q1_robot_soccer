@@ -21,10 +21,13 @@ def fixed_cases():
 def place_case(player, case):
     player.rng = np.random.default_rng(case['seed'])
     player.reset_robot()
-    ball = np.array(case['ball_xy'])
+    ball = np.array(case['ball_xy'], dtype=float) + np.asarray(
+        case.get('position_offset_xy_m', (0., 0.)), dtype=float
+    )
     direction = np.array([7., 0.]) - ball
     direction /= np.linalg.norm(direction)
-    yaw = np.arctan2(direction[1], direction[0]) + np.deg2rad(case['heading_degrees'])
+    yaw = (np.arctan2(direction[1], direction[0]) + np.deg2rad(case['heading_degrees'])
+           + np.deg2rad(case.get('yaw_offset_deg', 0.)))
     a = player.root_addr
     player.data.qpos[a:a + 7] = [*(ball - case['distance'] * direction),
                                 player.cfg['init_state']['pos'][2], np.cos(yaw / 2), 0, 0, np.sin(yaw / 2)]

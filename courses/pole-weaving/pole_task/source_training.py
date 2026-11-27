@@ -113,6 +113,8 @@ def load_training_cases(
         load_course(case_id, manifest_path=manifest_path)
         for case_id in config.get("evaluation_case_ids", [])
     ]
+    if any(case.split == "held_out" for case in evaluation):
+        raise ValueError("Formal held-out pole cases cannot be used for training or checkpoint selection")
     held_out = {case.case_id for case in evaluation}
     overlap = held_out.intersection(case.case_id for case in training)
     if overlap:

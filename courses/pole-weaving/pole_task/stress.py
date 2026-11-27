@@ -127,7 +127,8 @@ def _init_worker(checkpoint: str, device: str, scratch: str) -> None:
     actor, identity = load_pole_actor(Path(checkpoint), device)
     scratch_dir = Path(scratch)
     robot, motions, cases, config = load_course_bundle(
-        COURSE_ROOT / "pole_task/config.json", scratch_dir / "references", device=device
+        COURSE_ROOT / "pole_task/config.json", scratch_dir / "references", device=device,
+        include_grading_cases=True,
     )
     _WORKER.update(
         actor=actor,

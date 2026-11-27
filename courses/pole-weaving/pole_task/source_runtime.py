@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from typing import Callable
 
 import numpy as np
+import mujoco
 import torch
 from torch import Tensor
 
@@ -27,7 +28,7 @@ from supermimic.reward_tuning import RewardTuningCfg, tuned_reward
 
 from .data import CourseCase, PoleMotions
 from .improvements import ImprovementCfg, pole_clearance_penalty
-from .source_environment import SourcePoleEnvironment
+from .source_environment import SOURCE_CONTROL_DT, SourcePoleEnvironment
 from .source_profile import (
     SOURCE_ACTION_DIM,
     SOURCE_CONTEXT_DIM,
@@ -156,6 +157,8 @@ def run_source_episode(
     reward_tuning: RewardTuningCfg = SOURCE_REWARD_TUNING,
     max_steps: int | None = None,
     randomize: bool = False,
+    initial_position_offset_xy_m: tuple[float, float] = (0.0, 0.0),
+    initial_yaw_offset_deg: float = 0.0,
     show_gui: bool = False,
     environment: SourcePoleEnvironment | None = None,
     viewer=None,
@@ -194,6 +197,24 @@ def run_source_episode(
         raise ValueError(f"Start frame {start_frame} is outside {case.case_id}")
 
     state_np = environment.reset(start_frame)
+    offset = np.asarray(initial_position_offset_xy_m, dtype=np.float64).reshape(2)
+    if np.any(offset):
+        environment.data.qpos[environment.root_q : environment.root_q + 2] += offset
+    if initial_yaw_offset_deg:
+        yaw = np.deg2rad(float(initial_yaw_offset_deg))
+        quat = environment.data.qpos[environment.root_q + 3 : environment.root_q + 7]
+        half = yaw / 2.0
+        # MuJoCo free-joint quaternions use WXYZ ordering.
+        qw, qx, qy, qz = quat
+        environment.data.qpos[environment.root_q + 3 : environment.root_q + 7] = (
+            qw * np.cos(half) - qz * np.sin(half),
+            qx * np.cos(half) - qy * np.sin(half),
+            qx * np.sin(half) + qy * np.cos(half),
+            qw * np.sin(half) + qz * np.cos(half),
+        )
+    if np.any(offset) or initial_yaw_offset_deg:
+        mujoco.mj_forward(environment.model, environment.data)
+        state_np = environment.state()
     frame = start_frame
     poles = torch.as_tensor(case.poles_xy, dtype=torch.float32, device=device).unsqueeze(0)
     context = (
@@ -345,6 +366,24 @@ def run_source_episode(
     )
 
 
+def _poles_correctly_passed(roots: np.ndarray, poles_xy: np.ndarray, clearance_m: float = 0.04) -> int:
+    """Count sequential pole crossings on alternating registered sides."""
+    roots = np.asarray(roots, dtype=np.float64).reshape(-1, 2)
+    poles_xy = np.asarray(poles_xy, dtype=np.float64).reshape(-1, 2)
+    sides = (1.0, -1.0, 1.0)
+    passed = 0
+    for index, pole in enumerate(poles_xy):
+        crossing = np.flatnonzero(roots[:, 0] >= float(pole[0]) + clearance_m)
+        if not len(crossing):
+            break
+        root = roots[int(crossing[0])]
+        if sides[index % len(sides)] * (root[1] - float(pole[1])) > clearance_m:
+            passed += 1
+        else:
+            break
+    return passed
+
+
 def _episode_result(case, environment, states, transitions, *, steps, fall):
     roots = np.asarray([state[:2] for state in states], dtype=np.float64)
     targets = np.asarray(
@@ -359,6 +398,7 @@ def _episode_result(case, environment, states, transitions, *, steps, fall):
     collision = bool(environment.collision)
     route_completed = environment.frame == len(case.qpos) - 1 and endpoint <= 0.5
     contacts = sorted({name for row in transitions for name in row["pole_contacts"]})
+    poles_passed = _poles_correctly_passed(roots, case.poles_xy)
     return {
         "case_id": case.case_id,
         "reference_id": case.identity,
@@ -367,6 +407,9 @@ def _episode_result(case, environment, states, transitions, *, steps, fall):
         "route_completed": route_completed,
         "pole_collision": collision,
         "pole_contacts": contacts,
+        "poles_correctly_passed": poles_passed,
+        "progress": poles_passed / 3.0,
+        "completion_time_s": steps * SOURCE_CONTROL_DT,
         "fall": bool(fall),
         "root_xy_rmse_m": rmse,
         "success": bool(

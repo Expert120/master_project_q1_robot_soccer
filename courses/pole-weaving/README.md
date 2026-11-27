@@ -75,3 +75,15 @@ python -m pole_task.play \
 ```
 
 Course models are not included in the repository. After changing the algorithm, keep a separate training output directory and evaluate with the same task configuration.
+
+## Course Evaluation
+
+Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees. All pole-weaving episodes use the public `nominal-01` route.
+
+```bash
+python -m course_evaluation --task pole-weaving \
+  --checkpoint logs/q1-pole-weaving/run-<timestamp>/best.pt \
+  --output logs/course-evaluation/pole-weaving.json
+```
+
+For the assignment, keep the default 40 episodes and submit the complete JSON and CSV from a complete run of the final checkpoint. The reports record each seed, initial conditions, outcome, success rate, progress, completion time, and the self-assessed task score out of 15. Use `--episodes N` with a value from 1 to 40 for diagnostics.

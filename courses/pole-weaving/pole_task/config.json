@@ -83,6 +83,7 @@
   "retention_rmse_m": 0.3,
   "training_case_ids": ["nominal-01", "straight", "left_turn", "right_turn"],
   "retention_collection_episodes": 2,
-  "evaluation_case_ids": ["eval-01"],
+  "evaluation_case_ids": [],
+  "grading_case_ids": ["eval-01"],
   "retention_case_ids": ["straight", "left_turn", "right_turn"]
 }

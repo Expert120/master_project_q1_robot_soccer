@@ -12,12 +12,15 @@
 #   configs/<config>-s<seed>.json      generated config (seed + output dir)
 #   <config>/s<seed>/run-*/            training run (best.pt, latest.pt, metrics)
 #   results/<config>-s<seed>-acceptance.json
+#   results/<config>-s<seed>-course.{json,csv}  official 40-episode course_evaluation
 #   results/<config>-s<seed>-stress.json
 #   results/summary.csv                one row per run x stress condition x course
+#   results/course.csv                 one row per run: official success, progress, score
 #
 # Environment overrides (defaults in brackets):
 #   CONFIGS        [baseline clearance unfreeze clearance-unfreeze full]
-#   SEEDS          [20261103 20261104 20261105]
+#   SEEDS          [7030101 7030102 7030103]  training seeds; kept apart from the
+#                  public evaluation seeds 20261103-20261142
 #   DEVICE         [config default, cuda:0]   e.g. DEVICE=cpu for a dry run
 #   MAX_UPDATES    [full recipe, 2500]        e.g. 1 for a dry run
 #   TRIALS         [10]  stress seeds per condition and course
@@ -27,7 +30,7 @@
 set -uo pipefail
 
 CONFIGS=${CONFIGS:-"baseline clearance unfreeze clearance-unfreeze full"}
-SEEDS=${SEEDS:-"20261103 20261104 20261105"}
+SEEDS=${SEEDS:-"7030101 7030102 7030103"}
 TRIALS=${TRIALS:-10}
 STRESS_WORKERS=${STRESS_WORKERS:-$(( $(nproc) < 8 ? $(nproc) : 8 ))}
 ROOT=logs/emen7030
@@ -109,6 +112,12 @@ if start < 0:
 json.dump(json.loads(text[start:]), open(sys.argv[2], "w"), indent=2)
 PY
       [[ $? -eq 0 ]] || { log "$tag: ACCEPTANCE FAILED TO RUN"; failures=$((failures + 1)); }
+    fi
+    if [[ ! -s $ROOT/results/$tag-course.json ]]; then
+      log "$tag: course evaluation (40 episodes)"
+      python -m course_evaluation --task pole-weaving --checkpoint "$checkpoint" --device cpu \
+        --output "$ROOT/results/$tag-course.json" > "$ROOT/results/$tag-course.log" 2>&1 \
+        || { log "$tag: COURSE EVALUATION FAILED, see $ROOT/results/$tag-course.log"; failures=$((failures + 1)); }
     fi
     if [[ ! -s $ROOT/results/$tag-stress.json ]]; then
       log "$tag: stress test ($TRIALS trials, $STRESS_WORKERS workers)"

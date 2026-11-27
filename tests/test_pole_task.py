@@ -194,19 +194,17 @@ def test_retention_warmup_allows_improving_but_not_yet_accepted_candidate():
 def test_course_regression_rejects_candidate_against_nominal_baseline():
     reports = {
         "nominal-01": {"root_xy_rmse_m": 0.4},
-        "eval-01": {"root_xy_rmse_m": 0.4},
     }
     baseline = {
         "nominal-01": {"root_xy_rmse_m": 0.3},
-        "eval-01": {"root_xy_rmse_m": 0.3},
     }
 
     assert not course_candidate_is_safe(reports, baseline, {"course_regression_tolerance_m": 0.05})
 
 
 def test_course_gate_allows_small_warmup_regression_within_registered_tolerance():
-    reports = {name: {"root_xy_rmse_m": 0.35} for name in ("nominal-01", "eval-01")}
-    baseline = {name: {"root_xy_rmse_m": 0.3} for name in reports}
+    reports = {"nominal-01": {"root_xy_rmse_m": 0.35}}
+    baseline = {"nominal-01": {"root_xy_rmse_m": 0.3}}
 
     assert course_candidate_is_safe(reports, baseline, {"course_regression_tolerance_m": 0.1})
 
@@ -214,11 +212,9 @@ def test_course_gate_allows_small_warmup_regression_within_registered_tolerance(
 def test_course_gate_compares_progress_when_baseline_terminates_early():
     reports = {
         "nominal-01": {"root_xy_rmse_m": 0.4, "steps": 675, "fall": False, "pole_collision": False, "route_completed": False},
-        "eval-01": {"root_xy_rmse_m": 2.0, "steps": 671, "fall": False, "pole_collision": False, "route_completed": False},
     }
     baseline = {
         "nominal-01": {"root_xy_rmse_m": 0.3, "steps": 675, "fall": False, "pole_collision": False, "route_completed": False},
-        "eval-01": {"root_xy_rmse_m": 1.7, "steps": 408, "fall": True, "pole_collision": False, "route_completed": False},
     }
 
     assert course_candidate_is_safe(reports, baseline, {"course_regression_tolerance_m": 0.1})

@@ -3,7 +3,8 @@
     python scripts/emen7030/summarize.py logs/emen7030/results
 
 Writes summary.csv (one row per run x condition x course, from each stress
-summary) and episodes.csv (one row per stress episode, for paired tests).
+summary), episodes.csv (one row per stress episode, for paired tests) and
+course.csv (one row per run from the official 40-episode course_evaluation).
 """
 
 from __future__ import annotations
@@ -52,6 +53,38 @@ def main(results: Path) -> int:
                     "pushes": episode["pushes"],
                 }
             )
+    course_rows = []
+    for path in sorted(results.glob("*-course.json")):
+        match = re.match(r"^(?P<config>.+)-s(?P<seed>\d+)-course\.json$", path.name)
+        if not match:
+            continue
+        report = json.loads(path.read_text())
+        overall = report["overall"]
+        low, high = overall["success_rate_ci95_wilson"]
+        course_rows.append(
+            {
+                "config": match["config"],
+                "train_seed": int(match["seed"]),
+                "mode": report["mode"],
+                "episodes": overall["episodes"],
+                "success_rate": overall["success_rate"],
+                "success_ci95_low": low,
+                "success_ci95_high": high,
+                "mean_progress": overall["mean_progress"],
+                "task_score_out_of_15": report["task_score_out_of_15"],
+                "falls": overall["event_counts"].get("fall", 0),
+                "pole_collisions": overall["event_counts"].get("pole_collision", 0),
+                "mean_completion_time_s": overall["mean_successful_completion_time_s"],
+                "completion_time_count": overall["successful_completion_time_count"],
+                **{f"mean_{k}": v for k, v in overall["diagnostic_means"].items()},
+            }
+        )
+    if course_rows:
+        with open(results / "course.csv", "w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(course_rows[0]))
+            writer.writeheader()
+            writer.writerows(course_rows)
+        print(f"{len(course_rows)} course rows -> {results / 'course.csv'}")
     if not summary_rows:
         print(f"No *-stress.json files in {results}", file=sys.stderr)
         return 1

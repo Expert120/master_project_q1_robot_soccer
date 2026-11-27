@@ -30,7 +30,7 @@ python -m q1_soccer.play --checkpoint logs/latest/last.pt --headless --steps 100
 课程正式训练使用登记的完整成功轨迹数据集。教师权重和数据均不纳入 Git：
 
 - 专家权重：`shared/supermimic/expert/checkpoints/model_17800.pth`
-- 训练数据：`shared/supermimic/expert/datasets/q1_bounded_v1/`
+- 训练数据：`shared/supermimic/expert/datasets/q1_bounded_v1/`（[云盘文件](https://drive.google.com/file/d/1xXA0tVHArtm6PNfAGGOxRq9V7wmL--lq/view?usp=sharing)）
 - 留出验证集：位于上述数据集目录
 
 下载[足球专家 checkpoint](https://drive.google.com/file/d/1Hb_vHlk4TK_Y8A7NvUUSi5kduLvhXu7P/view?usp=sharing)，并保存为 `shared/supermimic/expert/checkpoints/model_17800.pth`；上方采集和训练命令会从该路径加载。完整成功轨迹数据集是单独的资源，若本地缺失，请按 [SuperMimic 专家资源说明](../../shared/supermimic/expert/README.md) 获取。只有专家权重时，可按上方命令采集冒烟数据；采集输出目录必须为空，重跑时请使用新目录并同步修改 `configs/smoke.json` 中的 `dataset` 路径。
@@ -54,3 +54,15 @@ python -m q1_soccer.verify --config courses/football-kicking/configs/smoke.json 
 ```
 
 默认在线演示可省略 `--headless --steps`。检查演示输出中的 checkpoint 路径和运行步数，便于记录与比较实验。
+
+## 课程最终评估
+
+从仓库根目录运行统一评估入口。评测期间控制台会逐回合显示进度条和已用时间。每项任务默认跑 40 次，全部使用仓库固定的种子（20261103 至 20261142）。每次起点位置偏移最多 5 厘米，朝向偏移最多 5 度。
+
+```bash
+python -m course_evaluation --task kicking \
+  --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
+  --output logs/course-evaluation/kicking.json
+```
+
+提交作业时保留默认 40 次，并提交最终 checkpoint 完整运行生成的 JSON 和 CSV。报告记录每次的种子、初始条件和结果，以及成功率、进度、完成时间和 15 分制自评任务分。可用 `--episodes N` 指定 1–40 次，用于诊断。

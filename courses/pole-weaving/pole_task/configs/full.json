@@ -101,7 +101,8 @@
     "right_turn"
   ],
   "retention_collection_episodes": 2,
-  "evaluation_case_ids": [
+  "evaluation_case_ids": [],
+  "grading_case_ids": [
     "eval-01"
   ],
   "retention_case_ids": [

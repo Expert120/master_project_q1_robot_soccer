@@ -37,7 +37,7 @@ python -m q1_soccer.play --checkpoint logs/latest/last.pt --headless --steps 100
 Full training uses the registered complete successful-trajectory dataset. Expert weights and data are not tracked by Git:
 
 - Expert weights: `shared/supermimic/expert/checkpoints/model_17800.pth`
-- Training data: `shared/supermimic/expert/datasets/q1_bounded_v1/`
+- Training data: `shared/supermimic/expert/datasets/q1_bounded_v1/` ([cloud file](https://drive.google.com/file/d/1xXA0tVHArtm6PNfAGGOxRq9V7wmL--lq/view?usp=sharing))
 - Held-out validation set: located in the dataset directory above
 
 Download the [soccer expert checkpoint](https://drive.google.com/file/d/1Hb_vHlk4TK_Y8A7NvUUSi5kduLvhXu7P/view?usp=sharing) and save it as `shared/supermimic/expert/checkpoints/model_17800.pth`; the collection and training commands load it from that path. The full successful-trajectory dataset is a separate resource: if it is missing locally, follow the [SuperMimic expert resource guide](../../shared/supermimic/expert/README.md) to obtain it. With only the expert weights, you can collect smoke data using the command above. The output directory must be empty; use a new directory for each rerun and update the `dataset` path in `configs/smoke.json` accordingly.
@@ -61,3 +61,15 @@ python -m q1_soccer.verify --config courses/football-kicking/configs/smoke.json 
 ```
 
 For an interactive demonstration, omit `--headless --steps`. Check the checkpoint path and number of steps in the output to record and compare experiments.
+
+## Course Evaluation
+
+Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees.
+
+```bash
+python -m course_evaluation --task kicking \
+  --checkpoint logs/q1-robot-supermimic-<run>/best.pt \
+  --output logs/course-evaluation/kicking.json
+```
+
+For the assignment, keep the default 40 episodes and submit the complete JSON and CSV from a complete run of the final checkpoint. The reports record each seed, initial conditions, outcome, success rate, progress, completion time, and the self-assessed task score out of 15. Use `--episodes N` with a value from 1 to 40 for diagnostics.
