@@ -7,13 +7,16 @@
 #   bash setup.sh
 #
 # It installs Miniconda (conda-forge only, no Anaconda ToS needed), clones the
-# repo with its submodule, builds the env_q1 environment, downloads the warmup
-# checkpoint, runs the preflight and starts scripts/emen7030/run_all.sh in the
-# background.  Safe to re-run: every finished step is skipped.
+# repo with its submodule, builds the env_q1 environment, downloads the pole
+# warmup checkpoint plus the soccer expert checkpoint and dataset, runs the
+# preflight and starts scripts/emen7030/run_everything.sh in the background
+# (kicking plan, then pole-weaving plan).  Safe to re-run: finished steps and
+# finished training runs are skipped.
 #
 # Options (environment variables):
 #   START=0             set up only, do not start training
-#   CONFIGS / SEEDS     passed through to run_all.sh (default: full plan)
+#   TASKS               [kicking pole]  e.g. TASKS=pole for pole weaving only
+#   KICK_CONFIGS / POLE_CONFIGS / SEEDS   passed through (default: full plans)
 #   DIR                 checkout location [~/master_project_q1_robot_soccer]
 
 set -eo pipefail  # no -u: conda activation scripts read unset variables
@@ -25,6 +28,11 @@ CONDA_DIR=$HOME/miniconda3
 ENV_NAME=env_q1
 WARMUP_ID=1PmM1NoD09gKIwzqlj3-rCeQRdffVutjJ
 WARMUP=courses/pole-weaving/pole_task/assets/checkpoints/warmup-checkpoint_2000.pt
+EXPERT_ID=1Hb_vHlk4TK_Y8A7NvUUSi5kduLvhXu7P
+EXPERT=shared/supermimic/expert/checkpoints/model_17800.pth
+EXPERT_SHA256=66faa8a2e8c9f4064477d5cb422bb14265996343e462ee4424a648de6ce9d65e
+DATASET_ID=1xXA0tVHArtm6PNfAGGOxRq9V7wmL--lq
+DATASET=shared/supermimic/expert/datasets/q1_bounded_v1
 START=${START:-1}
 
 step() { echo; echo "=== [$(date '+%H:%M:%S')] $* ==="; }
@@ -41,7 +49,7 @@ download() {  # download <url> <file>
   else wget -O "$2" "$1"; fi
 }
 
-step "1/7 Checking the GPU"
+step "1/8 Checking the GPU"
 if command -v nvidia-smi >/dev/null && nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader; then
   :
 else
@@ -49,7 +57,7 @@ else
 fi
 echo "Free disk in $HOME: $(df -h "$HOME" | awk 'NR==2 {print $4}') (about 10 GB needed)"
 
-step "2/7 Miniconda"
+step "2/8 Miniconda"
 if [[ ! -x $CONDA_DIR/bin/conda ]]; then
   download https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh "$HOME/miniconda.sh"
   bash "$HOME/miniconda.sh" -b -p "$CONDA_DIR"
@@ -67,7 +75,7 @@ if ! command -v git >/dev/null; then
   conda install -y --override-channels -c conda-forge git
 fi
 
-step "3/7 Project code ($DIR)"
+step "3/8 Project code ($DIR)"
 if [[ ! -d $DIR/.git ]]; then
   retry 3 git clone -b "$BRANCH" "$REPO_URL" "$DIR"
 else
@@ -88,7 +96,7 @@ fi
 submodule_ok || fail "3rdparty/SuperMimic is incomplete. Re-run this script."
 echo "Code and submodule ready"
 
-step "4/7 Python environment $ENV_NAME (first time: 10-30 min, PyTorch is ~3 GB)"
+step "4/8 Python environment $ENV_NAME (first time: 10-30 min, PyTorch is ~3 GB)"
 if ! conda env list | awk '{print $1}' | grep -qx "$ENV_NAME"; then
   conda create -y -n "$ENV_NAME" --override-channels -c conda-forge python=3.11 pip
 fi
@@ -97,12 +105,12 @@ retry 3 pip install -r requirements.txt
 pip install --no-deps -e .
 pip install gdown scipy
 
-step "5/7 CUDA check"
+step "5/8 CUDA check"
 python -c "import torch; print('CUDA:', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')"
 python -c "import torch, sys; sys.exit(0 if torch.cuda.is_available() else 1)" \
   || fail "PyTorch cannot see the GPU. This PyTorch build (CUDA 12.8) needs NVIDIA driver 570 or newer; the driver version is printed in step 1."
 
-step "6/7 Warmup checkpoint"
+step "6/8 Pole warmup checkpoint"
 if [[ ! -s $WARMUP ]]; then
   mkdir -p "$(dirname "$WARMUP")"
   retry 3 gdown "$WARMUP_ID" --output "$(dirname "$WARMUP")/"
@@ -110,7 +118,26 @@ fi
 [[ -s $WARMUP ]] || fail "warmup checkpoint missing after download: $WARMUP"
 echo "Found $WARMUP"
 
-step "7/7 Preflight"
+step "7/8 Soccer expert checkpoint and dataset"
+if [[ ! -s $EXPERT ]]; then
+  mkdir -p "$(dirname "$EXPERT")"
+  retry 3 gdown "$EXPERT_ID" --output "$(dirname "$EXPERT")/"
+fi
+[[ $(sha256sum "$EXPERT" | cut -d' ' -f1) == "$EXPERT_SHA256" ]] \
+  || fail "$EXPERT has the wrong SHA-256; delete it and re-run"
+echo "Found $EXPERT"
+if [[ ! -s $DATASET/manifest.json ]]; then
+  zip=logs/emen7030/q1_bounded_v1.zip
+  mkdir -p logs/emen7030
+  [[ -s $zip ]] || retry 3 gdown "$DATASET_ID" --output "$zip"
+  # the archive holds expert/datasets/q1_bounded_v1/...
+  python -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall('shared/supermimic')" "$zip"
+  rm -f "$zip"
+fi
+[[ -s $DATASET/manifest.json ]] || fail "soccer dataset missing after download: $DATASET"
+echo "Found $DATASET ($(ls "$DATASET"/*.npz | wc -l) episodes)"
+
+step "8/8 Pole preflight"
 mkdir -p logs/emen7030
 python -m pole_task.training --preflight-only --config courses/pole-weaving/pole_task/config.json \
   > logs/emen7030/setup-preflight.json || true
@@ -135,18 +162,26 @@ case $verdict in
   *) fail "preflight $verdict (full output: $DIR/logs/emen7030/setup-preflight.json)" ;;
 esac
 
+# Soccer training asks for 8 GB plus 4 GB left free for others by default.
+free_gb=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -1 | awk '{printf "%.1f", $1 / 1024}')
+if [[ -n $free_gb && -z ${GPU_GB:-} ]] && awk "BEGIN {exit !($free_gb < 12.5)}"; then
+  export GPU_RESERVE_GB=0.5
+  export GPU_GB=$(awk "BEGIN {g = $free_gb - 1; print (g > 8 ? 8 : g)}")
+  echo "GPU has ${free_gb} GB free: soccer training will use GPU_GB=$GPU_GB GPU_RESERVE_GB=$GPU_RESERVE_GB"
+fi
+
 echo
 echo "Setup complete."
 if [[ $START != 1 ]]; then
   echo "START=0, so training was not started. To start it:"
   echo "  cd $DIR && conda activate $ENV_NAME"
-  echo "  ${DEVICE:+DEVICE=$DEVICE }nohup bash scripts/emen7030/run_all.sh > logs/emen7030/run_all.log 2>&1 &"
+  echo "  ${DEVICE:+DEVICE=$DEVICE }${GPU_GB:+GPU_GB=$GPU_GB GPU_RESERVE_GB=$GPU_RESERVE_GB }nohup bash scripts/emen7030/run_everything.sh > logs/emen7030/run_everything.log 2>&1 &"
   exit 0
 fi
-if pgrep -f "scripts/emen7030/run_all.sh" >/dev/null; then
+if pgrep -f "scripts/emen7030/run_(everything|all|kicking).sh" >/dev/null; then
   echo "Training is already running; not starting a second copy."
 else
-  DEVICE=$DEVICE nohup bash scripts/emen7030/run_all.sh > logs/emen7030/run_all.log 2>&1 &
+  DEVICE=$DEVICE nohup bash scripts/emen7030/run_everything.sh > logs/emen7030/run_everything.log 2>&1 &
   sleep 5
   echo "Training started in the background (process $!)."
 fi
@@ -154,7 +189,9 @@ cat <<EOF
 
 Check progress any time (new terminal):
   cd $DIR
-  tail -5 logs/emen7030/run_all.log
+  tail -3 logs/emen7030/run_everything.log   which task is running
+  tail -5 logs/emen7030/run_kicking.log      soccer kicking progress
+  tail -5 logs/emen7030/run_all.log          pole weaving progress
   nvidia-smi
 
 Lock the screen when you leave; do not log out or shut down.

@@ -63,6 +63,7 @@ def main(results: Path) -> int:
         low, high = overall["success_rate_ci95_wilson"]
         course_rows.append(
             {
+                "task": report["task"],
                 "config": match["config"],
                 "train_seed": int(match["seed"]),
                 "mode": report["mode"],
@@ -72,8 +73,7 @@ def main(results: Path) -> int:
                 "success_ci95_high": high,
                 "mean_progress": overall["mean_progress"],
                 "task_score_out_of_15": report["task_score_out_of_15"],
-                "falls": overall["event_counts"].get("fall", 0),
-                "pole_collisions": overall["event_counts"].get("pole_collision", 0),
+                **{f"count_{k}": v for k, v in sorted(overall["event_counts"].items())},
                 "mean_completion_time_s": overall["mean_successful_completion_time_s"],
                 "completion_time_count": overall["successful_completion_time_count"],
                 **{f"mean_{k}": v for k, v in overall["diagnostic_means"].items()},
@@ -81,12 +81,15 @@ def main(results: Path) -> int:
         )
     if course_rows:
         with open(results / "course.csv", "w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(course_rows[0]))
+            columns = list(dict.fromkeys(key for row in course_rows for key in row))
+            writer = csv.DictWriter(handle, fieldnames=columns)  # tasks differ in columns
             writer.writeheader()
             writer.writerows(course_rows)
         print(f"{len(course_rows)} course rows -> {results / 'course.csv'}")
     if not summary_rows:
-        print(f"No *-stress.json files in {results}", file=sys.stderr)
+        if course_rows:
+            return 0
+        print(f"No *-stress.json or *-course.json files in {results}", file=sys.stderr)
         return 1
     for name, rows in (("summary.csv", summary_rows), ("episodes.csv", episode_rows)):
         with open(results / name, "w", newline="") as handle:
