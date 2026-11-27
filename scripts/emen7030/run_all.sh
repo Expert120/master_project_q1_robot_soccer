@@ -70,8 +70,10 @@ python -m pole_task.training --preflight-only --config "$POLE/config.json" > "$R
   || { log "Preflight failed; see $ROOT/preflight.json"; exit 1; }
 
 failures=0
-for name in $CONFIGS; do
-  for seed in $SEEDS; do
+# seed-major: every config finishes seed 1 before any starts seed 2, so a
+# first complete comparison is available early
+for seed in $SEEDS; do
+  for name in $CONFIGS; do
     tag="$name-s$seed"
     config=$(make_config "$name" "$seed")
     done_marker="$ROOT/$name/s$seed/DONE"

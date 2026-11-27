@@ -20,6 +20,7 @@ from .data import ExpertReplay
 from .models import VisionPolicy, SoccerWorldModel, SoccerCritic
 from .robot import SoccerRobot
 from .rollout import NativeRollouts
+from .starts import START_MODES, matched_validation_seeds
 from expert.collect import split_for
 from .vendor import identity
 from .trust import PolicyTrust
@@ -64,6 +65,11 @@ class TrainConfig:
     max_base_height_rmse: float = 0.02
     max_base_orientation_rmse: float = 0.12
     max_critic_relative_rmse: float = 0.35
+    # EMEN 7030: start distribution of checkpoint-selection rollouts and of
+    # online data ("reference" = registered behaviour, "matched" = standing
+    # starts near the ball like the course evaluation, see starts.py).
+    validation_start: str = "reference"
+    online_start: str = "reference"
 
     @classmethod
     def load(cls, path):
@@ -110,6 +116,9 @@ class TrainConfig:
             or result.gpu_reserve_gb < 0
         ):
             raise ValueError("Invalid warmup, rollout count or memory budget")
+        for name in ("validation_start", "online_start"):
+            if getattr(result, name) not in START_MODES:
+                raise ValueError(f"{name} must be one of {START_MODES}")
         if result.evaluate_every != 1:
             raise ValueError(
                 "Repaired training requires evaluation after each candidate actor update"
@@ -202,11 +211,13 @@ def build(cfg, replay):
     return algorithm
 
 
-def compatible_baseline(baseline, seeds):
+def compatible_baseline(baseline, seeds, start="reference"):
     """Only compare scores measured on the same evaluation scenes."""
     return (
         baseline
-        if baseline is not None and baseline.get("seeds") == list(seeds)
+        if baseline is not None
+        and baseline.get("seeds") == list(seeds)
+        and baseline.get("start", "reference") == start
         else None
     )
 
@@ -410,13 +421,16 @@ def train(cfg, resume=None):
     )
     (output / "config.json").write_text(json.dumps(asdict(cfg), indent=2) + "\n")
     (output / "hardware.json").write_text(json.dumps(resources, indent=2) + "\n")
-    evaluation_seeds = [
-        episode["meta"]["seed"]
-        for episode in validation.episodes[: cfg.evaluate_episodes]
-    ]
+    if cfg.validation_start == "matched":
+        evaluation_seeds = matched_validation_seeds(cfg.evaluate_episodes)
+    else:
+        evaluation_seeds = [
+            episode["meta"]["seed"]
+            for episode in validation.episodes[: cfg.evaluate_episodes]
+        ]
     # Appended/cleaned datasets can change held-out reset seeds. Re-evaluate the
     # retained actor instead of comparing scores measured on different scenes.
-    baseline = compatible_baseline(baseline, evaluation_seeds)
+    baseline = compatible_baseline(baseline, evaluation_seeds, cfg.validation_start)
     stopped = False
 
     def request_stop(*_):
@@ -437,7 +451,9 @@ def train(cfg, resume=None):
             dir=str(output),
         )
     if baseline is None:
-        baseline = rollouts.evaluate(algorithm.actor, evaluation_seeds)
+        baseline = rollouts.evaluate(
+            algorithm.actor, evaluation_seeds, start=cfg.validation_start
+        )
     (output / "baseline.json").write_text(json.dumps(baseline, indent=2) + "\n")
     trust = PolicyTrust(algorithm, cfg.trust_action_rms, cfg.trust_action_max)
     trust.accepted_updates = saved.get("accepted_policy_updates", 0)
@@ -534,7 +550,9 @@ def train(cfg, resume=None):
                 )
             evaluate_candidate = ready and record.get("trust_passed", False)
             if evaluate_candidate:
-                evaluation = rollouts.evaluate(algorithm.actor, evaluation_seeds)
+                evaluation = rollouts.evaluate(
+                    algorithm.actor, evaluation_seeds, start=cfg.validation_start
+                )
                 accepted = (
                     evaluation["verified_success_rate"]
                     >= baseline["verified_success_rate"] - cfg.max_success_drop
@@ -553,7 +571,9 @@ def train(cfg, resume=None):
                         ):
                             seeds.append(online_seed)
                         online_seed += 1
-                    episodes = rollouts.run(algorithm.actor, seeds)
+                    episodes = rollouts.run(
+                        algorithm.actor, seeds, start=cfg.online_start
+                    )
                     record["online_successes_added"] = 0
                     record["online_unsuccessful_discarded"] = 0
                     for arrays, meta in episodes:

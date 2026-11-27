@@ -18,8 +18,11 @@
 #   results/course.csv                         one row per run (both tasks)
 #
 # Environment overrides (defaults in brackets):
-#   CONFIGS     [baseline no-online]  baseline = configs/soccer.json, others =
-#               courses/football-kicking/configs/emen7030/<name>.json
+#   CONFIGS     [baseline matched matched-val]  baseline = configs/soccer.json,
+#               others = courses/football-kicking/configs/emen7030/<name>.json:
+#                 matched      validation + online data from course-style starts
+#                 matched-val  ablation: course-style validation starts only
+#                 no-online    ablation: registered starts, no online data
 #   SEEDS       [7030101 7030102 7030103]
 #   ITERATIONS  [config, 10000]   e.g. 20 for a timing run
 #   GPU_GB      [config, 8]       training VRAM budget; the trainer also keeps
@@ -29,7 +32,7 @@
 
 set -uo pipefail
 
-CONFIGS=${CONFIGS:-"baseline no-online"}
+CONFIGS=${CONFIGS:-"baseline matched matched-val"}
 SEEDS=${SEEDS:-"7030101 7030102 7030103"}
 ROOT=logs/emen7030
 KICK=courses/football-kicking/configs
@@ -81,8 +84,10 @@ PY
 
 log "kicking | configs: $CONFIGS | seeds: $SEEDS | iterations: ${ITERATIONS:-config}"
 failures=0
-for name in $CONFIGS; do
-  for seed in $SEEDS; do
+# seed-major: every config finishes seed 1 before any starts seed 2, so a
+# first complete comparison is available early
+for seed in $SEEDS; do
+  for name in $CONFIGS; do
     tag="kick-$name-s$seed"
     base="$ROOT/kick/$name/s$seed"
     done_marker="$base/DONE"

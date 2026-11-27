@@ -7,9 +7,9 @@ import multiprocessing
 
 import torch
 
-from expert.control import BoundedSoccerPlayer
 from expert.collect import collect_episode
 from .models import RuntimePolicy
+from .starts import make_player
 
 _WORKER_POLICY = None
 
@@ -21,12 +21,14 @@ def _initialize(policy):
 
 
 def _episode(task):
-    seed, max_steps = task
+    seed, max_steps, start = task
     with contextlib.redirect_stdout(io.StringIO()):
-        player = BoundedSoccerPlayer(seed=seed, reset_mode="reference")
+        player, case = make_player(seed, start)
     player.policy = _WORKER_POLICY
     arrays, meta = collect_episode(player, max_control_steps=max_steps)
-    meta.update(seed=seed, split="train", control_contract=player.control_contract)
+    meta.update(seed=seed, split="train", control_contract=player.control_contract, start=start)
+    if case is not None:
+        meta["start_case"] = case
     return arrays, meta
 
 
@@ -34,9 +36,9 @@ class NativeRollouts:
     def __init__(self, workers=2):
         self.workers = workers
 
-    def run(self, policy, seeds, max_steps=None):
+    def run(self, policy, seeds, max_steps=None, start="reference"):
         cpu_policy = RuntimePolicy(policy).policy
-        tasks = [(seed, max_steps) for seed in seeds]
+        tasks = [(seed, max_steps, start) for seed in seeds]
         if self.workers == 1:
             _initialize(cpu_policy)
             return [_episode(task) for task in tasks]
@@ -48,8 +50,8 @@ class NativeRollouts:
         ) as pool:
             return list(pool.map(_episode, tasks))
 
-    def evaluate(self, policy, seeds, max_steps=None):
-        episodes = self.run(policy, seeds, max_steps)
+    def evaluate(self, policy, seeds, max_steps=None, start="reference"):
+        episodes = self.run(policy, seeds, max_steps, start)
         total = len(episodes)
         return dict(
             episodes=total,
@@ -70,4 +72,5 @@ class NativeRollouts:
             )
             / total,
             seeds=list(seeds),
+            start=start,
         )
