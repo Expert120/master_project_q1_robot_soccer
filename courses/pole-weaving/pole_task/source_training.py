@@ -29,6 +29,7 @@ from .data import (
     load_retention,
     write_vendor_motion,
 )
+from .improvements import ImprovementCfg
 from .preflight import preflight
 from .source import verify_source_manifest
 from .source_checkpoint import LoadedSourcePole, load_source_pole
@@ -372,6 +373,7 @@ def _collect_episodes(
     episode_counts: dict[str, int],
     action_noise: float,
     budget: TrainingBudget,
+    improvements: ImprovementCfg | None = None,
 ) -> list[SourceEpisode]:
     clip_by_case = {case.case_id: index for index, case in enumerate(motions.cases)}
     episodes: list[SourceEpisode] = []
@@ -397,6 +399,7 @@ def _collect_episodes(
                 clean_policy_actions=True,
                 reward_tuning=SOURCE_REWARD_TUNING,
                 randomize=stage.randomize,
+                improvements=improvements,
             )
             budget.charge(episode.steps)
             episodes.append(episode)
@@ -465,6 +468,7 @@ def train_source(
     manifest_path = project_path(config["manifest"]).resolve()
     source_manifest_path = project_path(config["source_manifest"]).resolve()
     recipe = resolve_source_recipe(config_path, project_root=root)
+    improvements = ImprovementCfg.from_config(config)
     if max_updates is not None:
         if not 0 < int(max_updates) <= recipe.total_updates:
             raise ValueError(
@@ -524,6 +528,7 @@ def train_source(
             fuse_model_loss=False,
             cache_reference_heads=False,
             cache_goals=False,
+            improvements=improvements,
         )
         _make_optimizers(algorithm, recipe)
 
@@ -562,6 +567,7 @@ def train_source(
             resume_checkpoint=resume_checkpoint,
         )
         identity["resumed_from_update"] = completed_updates
+        identity["improvements"] = improvements.to_dict()
         atomic_json(run_dir / "identity.json", identity)
         (run_dir / "config.json").write_text(json.dumps(config, indent=2) + "\n")
 
@@ -574,7 +580,7 @@ def train_source(
         current_stage = recipe.stage_for_update(
             min(next_update, recipe.total_updates)
         )
-        if current_stage.freeze_pole_input_columns:
+        if current_stage.freeze_pole_input_columns and not improvements.unfreeze_pole_inputs:
             freeze_pole_input_columns(actor)
         episodes = _collect_episodes(
             actor,
@@ -588,6 +594,7 @@ def train_source(
             episode_counts=counts,
             action_noise=action_noise,
             budget=budget,
+            improvements=improvements,
         )
         replay = make_source_replay(episodes, robot, clip_by_case, device=device)
         stop_reason = None
@@ -599,7 +606,7 @@ def train_source(
             stage = recipe.stage_for_update(update)
             if stage.name != current_stage.name:
                 current_stage = stage
-                if stage.freeze_pole_input_columns:
+                if stage.freeze_pole_input_columns and not improvements.unfreeze_pole_inputs:
                     freeze_pole_input_columns(actor)
                 # Each source stage has its own collection physics; do not fit
                 # actor-stage updates on deterministic warmup transitions.
@@ -615,6 +622,7 @@ def train_source(
                     episode_counts=counts,
                     action_noise=action_noise,
                     budget=budget,
+                    improvements=improvements,
                 )
                 replay = make_source_replay(episodes, robot, clip_by_case, device=device)
             rates = recipe.optimizer_rates(update - 1)

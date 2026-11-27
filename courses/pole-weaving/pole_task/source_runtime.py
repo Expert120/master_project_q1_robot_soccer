@@ -11,7 +11,7 @@ soccer ball or goal state.
 from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable
 
 import numpy as np
@@ -26,6 +26,7 @@ from supermimic.replay import ReplayBatch, TemporalReplay
 from supermimic.reward_tuning import RewardTuningCfg, tuned_reward
 
 from .data import CourseCase, PoleMotions
+from .improvements import ImprovementCfg, pole_clearance_penalty
 from .source_environment import SourcePoleEnvironment
 from .source_profile import (
     SOURCE_ACTION_DIM,
@@ -158,6 +159,7 @@ def run_source_episode(
     show_gui: bool = False,
     environment: SourcePoleEnvironment | None = None,
     viewer=None,
+    improvements: ImprovementCfg | None = None,
 ) -> SourceEpisode:
     """Roll out one paired course in the source profile.
 
@@ -168,9 +170,19 @@ def run_source_episode(
         raise ValueError("Clip index is outside the paired motion library")
     if motions.cases[clip].identity != case.identity:
         raise ValueError("Motion clip and rollout case are not the same paired reference")
-    environment = environment or SourcePoleEnvironment(
-        case, scene_path, robot, seed=seed, randomize=randomize
-    )
+    improvements = improvements or ImprovementCfg()
+    if environment is None:
+        environment = SourcePoleEnvironment(
+            case, scene_path, robot, seed=seed, randomize=randomize
+        )
+        if improvements.push_scale != 1.0:
+            environment.randomization = replace(
+                environment.randomization,
+                push_velocity=tuple(
+                    (low * improvements.push_scale, high * improvements.push_scale)
+                    for low, high in environment.randomization.push_velocity
+                ),
+            )
     if environment.case.identity != case.identity:
         raise ValueError("Playback environment does not match the requested case")
     rng = np.random.default_rng(seed)
@@ -243,6 +255,10 @@ def run_source_episode(
                 tuning=reward_tuning,
                 context=replay_context,
             )
+            if improvements.clearance_enabled:
+                reward = reward - motions.dt * pole_clearance_penalty(
+                    robot, next_state, replay_context, improvements
+                )
             fall_now = bool(robot.terminated(next_state, target)[0])
             fall = fall or fall_now
             pole_collision = bool(transition["pole_collision"])
@@ -290,7 +306,14 @@ def run_source_episode(
             state = next_state
             frame = next_frame
             step += 1
-            done = boundary or (max_steps is not None and step >= max_steps)
+            # Optionally keep rolling after a push: the push stays a replay
+            # boundary, but the episode continues so replay holds recovery.
+            stop = (
+                terminal or next_frame >= last_frame
+                if improvements.continue_after_push
+                else boundary
+            )
+            done = stop or (max_steps is not None and step >= max_steps)
             if viewer is not None:
                 viewer.sync()
                 if not viewer.is_running():
@@ -442,10 +465,11 @@ class SourcePoleSuperMimic(SuperMimic):
     vendor pin or the soccer profile.
     """
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, improvements: ImprovementCfg | None = None, **kwargs):
         if kwargs.get("cache_goals", False):
             raise ValueError("Source robot-anchored goals depend on live state and cannot be cached")
         super().__init__(*args, **kwargs)
+        self.improvements = improvements or ImprovementCfg()
 
     def _reference_goals(self, references: Tensor) -> Tensor:
         raise RuntimeError("Source robot-anchored goals cannot be cached")
@@ -489,6 +513,10 @@ class SourcePoleSuperMimic(SuperMimic):
             context=context,
             target_heads=target_heads,
         )
+        if self.improvements.clearance_enabled:
+            reward = reward - self.motions.dt * pole_clearance_penalty(
+                self.robot, next_state, context, self.improvements
+            )
         termination = self.model.termination_logits(
             self.robot, next_state, references[:, 0]
         ).sigmoid()
