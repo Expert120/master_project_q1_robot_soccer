@@ -17,6 +17,9 @@
 #   START=0             set up only, do not start training
 #   TASKS               [kicking pole]  e.g. TASKS=pole for pole weaving only
 #   KICK_CONFIGS / POLE_CONFIGS / SEEDS   passed through (default: full plans)
+#   WORKDIR             private folder for a shared account: the checkout,
+#                       Miniconda and the environment all go inside it, and
+#                       the shared ~/.bashrc is not modified
 #   DIR                 checkout location [~/master_project_q1_robot_soccer]
 #   ENV_NAME            conda environment name [env_q1]; use a unique name on a
 #                       shared account so other users' environments are untouched
@@ -25,8 +28,16 @@ set -eo pipefail  # no -u: conda activation scripts read unset variables
 
 REPO_URL=https://github.com/Expert120/master_project_q1_robot_soccer.git
 BRANCH=emen7030-robust-pole-weaving
-DIR=${DIR:-$HOME/master_project_q1_robot_soccer}
-CONDA_DIR=$HOME/miniconda3
+if [[ -n ${WORKDIR:-} ]]; then
+  mkdir -p "$WORKDIR"; WORKDIR=$(cd "$WORKDIR" && pwd)
+  DIR=${DIR:-$WORKDIR/master_project_q1_robot_soccer}
+  CONDA_DIR=$WORKDIR/miniconda3
+  CONDA_INIT=0
+else
+  DIR=${DIR:-$HOME/master_project_q1_robot_soccer}
+  CONDA_DIR=$HOME/miniconda3
+  CONDA_INIT=1
+fi
 ENV_NAME=${ENV_NAME:-env_q1}
 WARMUP_ID=1PmM1NoD09gKIwzqlj3-rCeQRdffVutjJ
 WARMUP=courses/pole-weaving/pole_task/assets/checkpoints/warmup-checkpoint_2000.pt
@@ -61,10 +72,11 @@ echo "Free disk in $HOME: $(df -h "$HOME" | awk 'NR==2 {print $4}') (about 10 GB
 
 step "2/8 Miniconda"
 if [[ ! -x $CONDA_DIR/bin/conda ]]; then
-  download https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh "$HOME/miniconda.sh"
-  bash "$HOME/miniconda.sh" -b -p "$CONDA_DIR"
-  rm -f "$HOME/miniconda.sh"
-  "$CONDA_DIR/bin/conda" init bash >/dev/null
+  installer=$(dirname "$CONDA_DIR")/miniconda-installer.sh
+  download https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh "$installer"
+  bash "$installer" -b -p "$CONDA_DIR"
+  rm -f "$installer"
+  [[ $CONDA_INIT == 1 ]] && "$CONDA_DIR/bin/conda" init bash >/dev/null
   echo "Installed Miniconda in $CONDA_DIR"
 else
   echo "Already installed in $CONDA_DIR"
@@ -176,7 +188,7 @@ echo
 echo "Setup complete."
 if [[ $START != 1 ]]; then
   echo "START=0, so training was not started. To start it:"
-  echo "  cd $DIR && conda activate $ENV_NAME"
+  echo "  cd $DIR && source $CONDA_DIR/bin/activate $ENV_NAME"
   echo "  ${DEVICE:+DEVICE=$DEVICE }${GPU_GB:+GPU_GB=$GPU_GB GPU_RESERVE_GB=$GPU_RESERVE_GB }nohup bash scripts/emen7030/run_everything.sh > logs/emen7030/run_everything.log 2>&1 &"
   exit 0
 fi
@@ -197,6 +209,7 @@ Check progress any time (new terminal):
   nvidia-smi
 
 Lock the screen when you leave; do not log out or shut down.
-If training is ever stopped, just run this script again: finished runs are
+If training is ever stopped, run this same command again: finished runs are
 skipped and the interrupted one resumes.
+  ${WORKDIR:+WORKDIR=$WORKDIR }${ENV_NAME:+ENV_NAME=$ENV_NAME }bash $0
 EOF
