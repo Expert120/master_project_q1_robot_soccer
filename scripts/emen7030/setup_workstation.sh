@@ -18,6 +18,8 @@
 #   TASKS               [kicking pole]  e.g. TASKS=pole for pole weaving only
 #   KICK_CONFIGS / POLE_CONFIGS / SEEDS   passed through (default: full plans)
 #   DIR                 checkout location [~/master_project_q1_robot_soccer]
+#   ENV_NAME            conda environment name [env_q1]; use a unique name on a
+#                       shared account so other users' environments are untouched
 
 set -eo pipefail  # no -u: conda activation scripts read unset variables
 
@@ -25,7 +27,7 @@ REPO_URL=https://github.com/Expert120/master_project_q1_robot_soccer.git
 BRANCH=emen7030-robust-pole-weaving
 DIR=${DIR:-$HOME/master_project_q1_robot_soccer}
 CONDA_DIR=$HOME/miniconda3
-ENV_NAME=env_q1
+ENV_NAME=${ENV_NAME:-env_q1}
 WARMUP_ID=1PmM1NoD09gKIwzqlj3-rCeQRdffVutjJ
 WARMUP=courses/pole-weaving/pole_task/assets/checkpoints/warmup-checkpoint_2000.pt
 EXPERT_ID=1Hb_vHlk4TK_Y8A7NvUUSi5kduLvhXu7P
