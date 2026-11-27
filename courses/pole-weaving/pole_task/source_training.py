@@ -785,6 +785,10 @@ def main(argv=None) -> int:
     parser.add_argument("--preflight-only", action="store_true")
     parser.add_argument("--resume-checkpoint", type=Path)
     parser.add_argument("--max-updates", type=int)
+    parser.add_argument(
+        "--device",
+        help="override the config device (e.g. cpu); skips the GPU hardware gate",
+    )
     args = parser.parse_args(argv)
     if args.preflight_only:
         try:
@@ -799,6 +803,7 @@ def main(argv=None) -> int:
             args.config,
             args.resume_checkpoint,
             max_updates=args.max_updates,
+            device=args.device,
         )
     )
     return 0
