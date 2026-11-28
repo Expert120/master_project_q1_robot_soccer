@@ -70,6 +70,10 @@ class TrainConfig:
     # starts near the ball like the course evaluation, see starts.py).
     validation_start: str = "reference"
     online_start: str = "reference"
+    # EMEN 7030: the registered trainer halves the actor learning rate after
+    # every rejected candidate (floor 1e-9); 1.0 keeps it constant.
+    rejection_lr_decay: float = 0.5
+    min_actor_learning_rate: float = 1e-9
 
     @classmethod
     def load(cls, path):
@@ -116,6 +120,8 @@ class TrainConfig:
             or result.gpu_reserve_gb < 0
         ):
             raise ValueError("Invalid warmup, rollout count or memory budget")
+        if not 0 < result.rejection_lr_decay <= 1 or result.min_actor_learning_rate <= 0:
+            raise ValueError("rejection_lr_decay must be in (0, 1] and min_actor_learning_rate > 0")
         for name in ("validation_start", "online_start"):
             if getattr(result, name) not in START_MODES:
                 raise ValueError(f"{name} must be one of {START_MODES}")
@@ -455,7 +461,13 @@ def train(cfg, resume=None):
             algorithm.actor, evaluation_seeds, start=cfg.validation_start
         )
     (output / "baseline.json").write_text(json.dumps(baseline, indent=2) + "\n")
-    trust = PolicyTrust(algorithm, cfg.trust_action_rms, cfg.trust_action_max)
+    trust = PolicyTrust(
+        algorithm,
+        cfg.trust_action_rms,
+        cfg.trust_action_max,
+        lr_decay=cfg.rejection_lr_decay,
+        min_lr=cfg.min_actor_learning_rate,
+    )
     trust.accepted_updates = saved.get("accepted_policy_updates", 0)
     trust.consecutive_rejections = saved.get("consecutive_rejections", 0)
     if cfg.reset_actor_optimizer_on_resume:

@@ -5,8 +5,10 @@ import torch
 
 
 class PolicyTrust:
-    def __init__(self, algorithm, rms_limit=0.01, max_limit=0.05):
+    def __init__(self, algorithm, rms_limit=0.01, max_limit=0.05, lr_decay=0.5, min_lr=1e-9):
         self.algorithm = algorithm
+        self.lr_decay = lr_decay
+        self.min_lr = min_lr
         self.rms_limit = rms_limit
         self.max_limit = max_limit
         self.retained = self.snapshot()
@@ -70,5 +72,5 @@ class PolicyTrust:
         # Critic and model keep their real-data learning; only the rejected
         # actor and its optimizer are rolled back.
         for group in self.algorithm.actor_optimizer.param_groups:
-            group["lr"] = max(group["lr"] * 0.5, 1e-9)
+            group["lr"] = max(group["lr"] * self.lr_decay, self.min_lr)
         self.retained = self.snapshot()

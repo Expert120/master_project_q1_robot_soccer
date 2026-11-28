@@ -38,6 +38,20 @@ def run_summary(run: Path) -> list[str]:
         f"  policy candidates: {len(candidates)}  trust passed: {len(passed)}"
         f"  evaluated: {len(evaluated)}  accepted: {len(accepted)}"
     )
+    if candidates:
+        buckets = collections.Counter(row["iteration"] // 1000 for row in candidates)
+        lines.append(
+            f"  first candidate at iteration {candidates[0]['iteration']};"
+            f" candidates per 1000 iterations: {[buckets.get(k, 0) for k in range(max(buckets) + 1)]}"
+        )
+    gated = [row for row in rows if row.get("stage") == "awaiting_world_model_validation"]
+    if gated:
+        limits = {"world_rmse": 0.15, "ball_position_rmse": 0.2, "joint_position_rmse": 0.06,
+                  "base_height_rmse": 0.02, "base_orientation_rmse": 0.12, "critic_relative_rmse": 0.35}
+        failing = collections.Counter(
+            key for row in gated for key, limit in limits.items() if row.get(key, 0) > limit
+        )
+        lines.append(f"  gate failures while waiting (default limits): {dict(failing)}")
     lines.append(f"  step fraction (passed): {describe([r.get('step_fraction') for r in passed])}")
     lines.append(f"  action delta rms (all): {describe([r.get('action_delta_rms') for r in candidates])}")
     lines.append(f"  actor grad norm: {describe([r.get('actor_grad_norm') for r in candidates])}")

@@ -101,3 +101,37 @@ def test_matched_rollout_records_its_start(tmp_path):
 
     sensors = native_sensors(arrays, tmp_path)
     assert sensors.shape == (len(arrays["actions"]) + 1, 17)
+
+
+def test_rejection_lr_decay_is_configurable_and_defaults_to_registered_halving():
+    import torch
+
+    from q1_soccer.train import TrainConfig
+    from q1_soccer.trust import PolicyTrust
+
+    assert TrainConfig().rejection_lr_decay == 0.5
+    assert TrainConfig().min_actor_learning_rate == 1e-9
+
+    class Algorithm:
+        def __init__(self, lr):
+            self.actor = torch.nn.Linear(2, 2)
+            self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=lr)
+
+    halving = PolicyTrust(Algorithm(1e-7))
+    halving.reject()
+    assert halving.algorithm.actor_optimizer.param_groups[0]["lr"] == pytest.approx(5e-8)
+    constant = PolicyTrust(Algorithm(1e-4), lr_decay=1.0)
+    for _ in range(5):
+        constant.reject()
+    assert constant.algorithm.actor_optimizer.param_groups[0]["lr"] == pytest.approx(1e-4)
+
+
+@pytest.mark.parametrize("name", ["matched-lr1e-4", "matched-lr1e-3"])
+def test_step_size_configs_differ_from_matched_only_in_step_size_and_budget(name):
+    from q1_soccer.train import TrainConfig
+
+    base = json.loads((CONFIGS / "emen7030/matched.json").read_text())
+    variant = json.loads((CONFIGS / f"emen7030/{name}.json").read_text())
+    changed = {key for key in set(base) | set(variant) if base.get(key) != variant.get(key)}
+    assert changed <= {"actor_learning_rate", "rejection_lr_decay", "iterations", "warm_start_model"}
+    TrainConfig.load(CONFIGS / f"emen7030/{name}.json")
