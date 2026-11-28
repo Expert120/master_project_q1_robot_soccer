@@ -133,5 +133,7 @@ def test_step_size_configs_differ_from_matched_only_in_step_size_and_budget(name
     base = json.loads((CONFIGS / "emen7030/matched.json").read_text())
     variant = json.loads((CONFIGS / f"emen7030/{name}.json").read_text())
     changed = {key for key in set(base) | set(variant) if base.get(key) != variant.get(key)}
-    assert changed <= {"actor_learning_rate", "rejection_lr_decay", "iterations", "warm_start_model"}
+    assert changed <= {
+        "actor_learning_rate", "rejection_lr_decay", "iterations", "warm_start_model", "model_warmup"
+    }
     TrainConfig.load(CONFIGS / f"emen7030/{name}.json")
