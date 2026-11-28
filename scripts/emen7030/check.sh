@@ -5,7 +5,8 @@ echo "=== $(date)   up since $(uptime -s)"
 echo; echo "=== kicking (last 5 lines)"; tail -5 logs/emen7030/run_kicking.log 2>/dev/null || echo "no kicking log"
 echo; echo "=== pole weaving (last 5 lines)"; tail -5 logs/emen7030/run_all.log 2>/dev/null || echo "no pole log"
 echo; echo "=== running EMEN 7030 jobs"
-pgrep -af "scripts/emen7030/run_(all|kicking|everything)\.sh" | sed 's/^/  /' || echo "  NONE - training is not running"
+jobs=$(pgrep -af "scripts/emen7030/run_(all|kicking|everything)\.sh")
+if [[ -n $jobs ]]; then echo "$jobs" | sed 's/^/  /'; else echo "  NONE - training is not running"; fi
 echo; echo "=== GPU"
 nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu --format=csv,noheader
 nvidia-smi | grep -i python || echo "  no python process on the GPU"
