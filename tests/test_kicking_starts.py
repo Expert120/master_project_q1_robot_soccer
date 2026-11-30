@@ -137,3 +137,13 @@ def test_step_size_configs_differ_from_matched_only_in_step_size_and_budget(name
         "actor_learning_rate", "rejection_lr_decay", "iterations", "warm_start_model", "model_warmup"
     }
     TrainConfig.load(CONFIGS / f"emen7030/{name}.json")
+
+
+def test_anchor_config_differs_from_lr1e3_only_in_anchor_weight():
+    from q1_soccer.train import TrainConfig
+
+    base = json.loads((CONFIGS / "emen7030/matched-lr1e-3.json").read_text())
+    variant = json.loads((CONFIGS / "emen7030/matched-lr1e-3-anchor5.json").read_text())
+    changed = {key for key in set(base) | set(variant) if base.get(key) != variant.get(key)}
+    assert changed == {"anchor_weight"} and variant["anchor_weight"] < base["anchor_weight"]
+    TrainConfig.load(CONFIGS / "emen7030/matched-lr1e-3-anchor5.json")
