@@ -78,6 +78,33 @@ Course models are not included in the repository. After changing the algorithm, 
 
 ## Course Evaluation
 
+### Use a Custom Policy
+
+Use [student_policy_template.py](../../student_policy_template.py) as a reference when writing `student_policy.py`.
+
+Create `student_policy.py` in the repository root. The policy's `act` receives `history` (10×78, oldest frame first) and `goal` (570 values), and returns 22 actions in Q1 joint order. The course applies this task's action scale and joint control.
+
+```python
+import numpy as np
+
+class Policy:
+    def reset(self, seed):
+        self.rng = np.random.default_rng(seed)
+    def act(self, observation):
+        return np.zeros(22, dtype=np.float32)
+def load(checkpoint, device):
+    return Policy()
+```
+
+Zero actions only check the interface. Load your trained weights in `load` and implement inference in `act`. Run one diagnostic episode, then omit `--episodes 1` for the official assessment.
+
+```bash
+python -m course_evaluation --task pole-weaving --policy student_policy:load \
+  --episodes 1 --output logs/course-evaluation/pole-custom.json
+```
+
+Pass `--checkpoint path/to/model.pt` to provide a weight path to the factory. Omit it for policies that need no checkpoint.
+
 Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees. All pole-weaving episodes use the public `nominal-01` route.
 
 ```bash

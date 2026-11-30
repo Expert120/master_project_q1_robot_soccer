@@ -64,6 +64,33 @@ For an interactive demonstration, omit `--headless --steps`. Check the checkpoin
 
 ## Course Evaluation
 
+### Use a Custom Policy
+
+Use [student_policy_template.py](../../student_policy_template.py) as a reference when writing `student_policy.py`.
+
+Save this example as `student_policy.py` in the repository root. `act` receives `observation` (79 values) and `history` (50×79, newest frame first), and returns 22 actions in Q1 joint order. The course applies its configured action scale and limits.
+
+```python
+import numpy as np
+
+class Policy:
+    def reset(self, seed):
+        self.rng = np.random.default_rng(seed)
+    def act(self, observation):
+        return np.zeros(22, dtype=np.float32)
+def load(checkpoint, device):
+    return Policy()
+```
+
+Zero actions only check the interface. Replace `load` with your checkpoint loader and implement inference in `act`. Run one diagnostic episode, then omit `--episodes 1` for the official 40-episode assessment.
+
+```bash
+python -m course_evaluation --task kicking --policy student_policy:load \
+  --episodes 1 --output logs/course-evaluation/kicking-custom.json
+```
+
+Pass `--checkpoint path/to/model.pt` to provide a weight path to the factory. Omit it for policies that need no checkpoint.
+
 Run the shared evaluator from the repository root. The console shows episode progress and elapsed time. By default, each task runs 40 episodes with seeds fixed in the repository (20261103 through 20261142). Each start is perturbed by at most 5 cm and 5 degrees.
 
 ```bash
