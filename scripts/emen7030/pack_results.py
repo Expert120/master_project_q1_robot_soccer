@@ -39,7 +39,7 @@ def wanted(path: Path) -> bool:
     if path.suffix in SKIP_SUFFIXES:
         return False
     rel = path.relative_to(ROOT)
-    if rel.parts[0] in {"results", "configs", "kick-configs"}:
+    if rel.parts[0].startswith("results") or rel.parts[0] in {"configs", "kick-configs"}:
         return True
     return path.name in RUN_FILES or path.name.endswith(".log")
 
