@@ -14,7 +14,34 @@ from course_evaluation.protocol import (
 )
 from course_evaluation.runner import kicking_progress, kicking_verified_success
 from course_evaluation.runner import evaluate_kicking
+from course_evaluation.custom_policy import CustomPolicy
 from pole_task.source_runtime import _poles_correctly_passed
+
+
+def test_custom_policy_validates_reset_and_actions():
+    class Policy:
+        def reset(self, seed):
+            self.seed = seed
+        def act(self, observation):
+            assert self.seed == 7
+            return np.zeros(22)
+
+    policy = CustomPolicy(Policy(), "example:load", None)
+    policy.reset(7)
+    assert policy.act({}).shape == (22,)
+
+
+@pytest.mark.parametrize("action", [np.zeros(21), np.full(22, np.nan)])
+def test_custom_policy_rejects_invalid_actions(action):
+    class Policy:
+        def reset(self, seed):
+            pass
+        def act(self, observation):
+            return action
+
+    policy = CustomPolicy(Policy(), "example:load", None)
+    with pytest.raises(ValueError):
+        policy.act({})
 
 
 def test_kicking_adapter_loads_student_checkpoint_without_changing_cwd(tmp_path, monkeypatch):

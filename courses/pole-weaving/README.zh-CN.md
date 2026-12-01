@@ -70,6 +70,33 @@ python -m pole_task.play \
 
 ## 课程最终评估
 
+### 使用自定义策略
+
+编写 `student_policy.py` 时，可参考 [student_policy_template.py](../../student_policy_template.py)。
+
+在仓库根目录创建 `student_policy.py`。策略的 `act` 接收 `history`（10×78，最旧帧在前）和 `goal`（570 维），返回按 Q1 关节顺序排列的 22 个动作值。课程沿用该任务的动作缩放和关节控制。
+
+```python
+import numpy as np
+
+class Policy:
+    def reset(self, seed):
+        self.rng = np.random.default_rng(seed)
+    def act(self, observation):
+        return np.zeros(22, dtype=np.float32)
+def load(checkpoint, device):
+    return Policy()
+```
+
+零动作仅用于接口检查。请在 `load` 中加载自训权重，并在 `act` 中实现推理。先执行一回合诊断，正式自评时去掉 `--episodes 1`。
+
+```bash
+python -m course_evaluation --task pole-weaving --policy student_policy:load \
+  --episodes 1 --output logs/course-evaluation/pole-custom.json
+```
+
+可添加 `--checkpoint path/to/model.pt` 将权重路径传给工厂，无权重策略可省略。
+
 从仓库根目录运行统一评估入口。评测期间控制台会逐回合显示进度条和已用时间。每项任务默认跑 40 次，全部使用仓库固定的种子（20261103 至 20261142）。每次起点位置偏移最多 5 厘米，朝向偏移最多 5 度。 绕杆统一使用公开的 `nominal-01` 路线。
 
 ```bash
