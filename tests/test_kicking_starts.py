@@ -147,3 +147,76 @@ def test_anchor_config_differs_from_lr1e3_only_in_anchor_weight():
     changed = {key for key in set(base) | set(variant) if base.get(key) != variant.get(key)}
     assert changed == {"anchor_weight"} and variant["anchor_weight"] < base["anchor_weight"]
     TrainConfig.load(CONFIGS / "emen7030/matched-lr1e-3-anchor5.json")
+
+
+def test_option_a_defaults_keep_registered_behaviour():
+    from q1_soccer.train import TrainConfig, data_policy
+
+    cfg = TrainConfig()
+    assert not cfg.imagine_from_all and not cfg.online_failures_for_model
+    assert not cfg.online_successes_for_imitation
+    assert data_policy(cfg) == "strict_success_only_v1"
+    cfg.online_failures_for_model = True
+    assert data_policy(cfg) != "strict_success_only_v1"
+
+
+@pytest.mark.parametrize("name", ["optA", "optA-boot005"])
+def test_option_a_configs_differ_from_anchor5_only_in_option_a_settings(name):
+    from q1_soccer.train import TrainConfig
+
+    base = json.loads((CONFIGS / "emen7030/matched-lr1e-3-anchor5.json").read_text())
+    variant = json.loads((CONFIGS / f"emen7030/{name}.json").read_text())
+    changed = {key for key in set(base) | set(variant) if base.get(key) != variant.get(key)}
+    assert changed <= {
+        "imagine_from_all", "failure_track_weight", "online_failures_for_model",
+        "online_successes_for_imitation", "bootstrap_weight",
+    }
+    TrainConfig.load(CONFIGS / f"emen7030/{name}.json")
+
+
+def test_track_weight_scales_only_the_tracking_term():
+    import torch
+
+    from q1_soccer.robot import SoccerRobot
+
+    robot = SoccerRobot()
+    torch.manual_seed(0)
+    state, next_state, target = (torch.randn(3, 109) * 0.1 for _ in range(3))
+    for s in (state, next_state, target):
+        s[:, 3] = 1.0  # valid base quaternion
+    action = torch.zeros(3, 22)
+    full = robot.reward(state, next_state, target, action, 0.02)
+    none = robot.reward(state, next_state, target, action, 0.02, track_weight=torch.zeros(3))
+    track = (-(next_state[:, 7:29] - target[:, 7:29]).square().mean(-1) / 0.25).exp()
+    assert torch.allclose(full - none, 0.02 * track, atol=1e-6)
+
+
+@pytest.mark.skipif(
+    not (ROOT / "shared/supermimic/expert/datasets/q1_bounded_v1/manifest.json").is_file(),
+    reason="soccer dataset not downloaded",
+)
+def test_replay_keeps_failures_only_when_asked_and_never_imitates_them():
+    import copy
+
+    from q1_soccer.data import ExpertReplay
+
+    replay = ExpertReplay(ROOT / "shared/supermimic/expert/datasets/q1_bounded_v1")
+    episode_id = json.loads(
+        (replay.directory / "index.jsonl").read_text().splitlines()[0]
+    )["episode_id"]
+    with np.load(replay.directory / f"{episode_id}.npz") as shard:
+        arrays = {key: shard[key] for key in shard.files}
+    meta = json.loads((replay.directory / f"{episode_id}.json").read_text())
+    assert replay.is_success(meta)
+    episodes, successes = len(replay.episodes), list(replay.successes)
+
+    failed_meta = copy.deepcopy(meta)
+    failed_meta["termination"] = "fall"
+    assert not replay.add(arrays, failed_meta)
+    assert replay.add(arrays, failed_meta, keep_failures=True)
+    assert len(replay.episodes) == episodes + 1 and replay.successes == successes
+
+    assert replay.add(arrays, meta, imitate_successes=True)
+    assert replay.successes[-1] == len(replay.episodes) - 1
+    assert replay.add(arrays, meta)
+    assert replay.successes[-1] == len(replay.episodes) - 2

@@ -198,9 +198,16 @@ class ExpertReplay:
         lengths = [len(self.episodes[int(clip)]["actions"]) for clip in clips.cpu()]
         return torch.tensor(lengths, device=frames.device) - frames
 
-    def add(self, arrays, meta):
-        """Online training episodes share this same contract and boundary logic."""
-        if not self.is_success(meta):
+    def add(self, arrays, meta, *, keep_failures=False, imitate_successes=False):
+        """Online training episodes share this same contract and boundary logic.
+
+        EMEN 7030 options (both off = registered behaviour): ``keep_failures``
+        stores unsuccessful episodes as dynamics/critic data only (they never
+        enter ``successes``); ``imitate_successes`` also indexes online
+        successes for imitation and imagination start states.
+        """
+        success = self.is_success(meta)
+        if not success and not keep_failures:
             return False
         validate_arrays(arrays, meta)
         if not meta["steps"]:
@@ -227,5 +234,8 @@ class ExpertReplay:
                 contacts=torch.tensor(arrays["foot_ball_contact"].any(-1)),
             )
         )
-        # Online successes are dynamics data. Expert references remain frozen.
+        # Online successes are dynamics data. Expert references remain frozen
+        # unless imitate_successes opts them in.
+        if success and imitate_successes:
+            self.successes.append(len(self.episodes) - 1)
         return True

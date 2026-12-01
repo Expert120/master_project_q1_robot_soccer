@@ -47,8 +47,23 @@ class SoccerSuperMimic(SuperMimic):
         anchor_weight=1.0,
         bootstrap_weight=1.0,
         fit_critic=True,
+        failure_track_weight=None,
     ):
         state = batch.states[:, 0].detach()
+        # EMEN 7030: when imagination also starts from unsuccessful episodes,
+        # do not reward tracking their (failing) future motion.
+        track_weight = 1.0
+        if failure_track_weight is not None:
+            success = torch.tensor(
+                [
+                    self.motions.is_success(self.motions.episodes[int(clip)]["meta"])
+                    for clip in batch.clips.cpu()
+                ],
+                device=state.device,
+            )
+            track_weight = torch.where(
+                success, state.new_tensor(1.0), state.new_tensor(float(failure_track_weight))
+            )
         history = batch.history.detach()
         context = batch.context.detach()
         references = self.motions.sequence(
@@ -81,7 +96,8 @@ class SoccerSuperMimic(SuperMimic):
                 action = self.actor(history)
                 next_state = self.model(state, action, context)
                 reward = self.robot.reward(
-                    state, next_state, references[:, t + 1], action, 0.02
+                    state, next_state, references[:, t + 1], action, 0.02,
+                    track_weight=track_weight,
                 )
                 terminal = self.model.termination_logits(
                     self.robot, next_state, references[:, t + 1]

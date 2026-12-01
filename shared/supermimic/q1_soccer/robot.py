@@ -163,7 +163,7 @@ class SoccerRobot(Q1Robot):
         )
         return obs, next_context
 
-    def reward(self, state, next_state, target, action, dt, target_heads=None):
+    def reward(self, state, next_state, target, action, dt, target_heads=None, track_weight=1.0):
         # Success motions are privileged training references only. Ball progress
         # and approach also provide a task objective when the rollout deviates.
         track = (
@@ -182,7 +182,7 @@ class SoccerRobot(Q1Robot):
             next_state[:, :2] - next_state[:, 79:81]
         ).norm(dim=-1)
         smooth = (action - state[:, 57:79]).square().mean(-1)
-        return dt * (track + upright - 0.05 * smooth) + 3 * progress + 0.5 * approach
+        return dt * (track_weight * track + upright - 0.05 * smooth) + 3 * progress + 0.5 * approach
 
 
 def physical_states(arrays, sensors):

@@ -74,6 +74,18 @@ class TrainConfig:
     # every rejected candidate (floor 1e-9); 1.0 keeps it constant.
     rejection_lr_decay: float = 0.5
     min_actor_learning_rate: float = 1e-9
+    # EMEN 7030 option A (all off = registered behaviour):
+    # imagine_from_all - imagined policy rollouts start from every replay
+    #   episode (incl. standing-start and failed ones), imitation anchor still
+    #   uses successful episodes only; tracking reward on unsuccessful clips is
+    #   scaled by failure_track_weight.
+    # online_failures_for_model - unsuccessful online episodes stay in replay
+    #   as world-model / critic data (never imitated).
+    # online_successes_for_imitation - online successes join the imitation set.
+    imagine_from_all: bool = False
+    failure_track_weight: float = 0.0
+    online_failures_for_model: bool = False
+    online_successes_for_imitation: bool = False
 
     @classmethod
     def load(cls, path):
@@ -217,6 +229,14 @@ def build(cfg, replay):
     return algorithm
 
 
+STRICT_POLICY = "strict_success_only_v1"
+FAILURE_DYNAMICS_POLICY = "success_imitation_failure_dynamics_v1"
+
+
+def data_policy(cfg):
+    return FAILURE_DYNAMICS_POLICY if cfg.online_failures_for_model else STRICT_POLICY
+
+
 def compatible_baseline(baseline, seeds, start="reference"):
     """Only compare scores measured on the same evaluation scenes."""
     return (
@@ -316,7 +336,7 @@ def save(
             online_seed=online_seed,
             online_archives=getattr(replay, "online_archives", []),
             training_revision="real_critic_trust_v2",
-            training_data_policy="strict_success_only_v1",
+            training_data_policy=data_policy(cfg),
             accepted_policy_updates=trust.accepted_updates if trust else 0,
             consecutive_rejections=trust.consecutive_rejections if trust else 0,
         ),
@@ -356,9 +376,9 @@ def train(cfg, resume=None):
             raise ValueError(
                 "Use warm_start_model for checkpoints predating this repair"
             )
-        if saved.get("training_data_policy") != "strict_success_only_v1":
+        if saved.get("training_data_policy") != data_policy(cfg):
             raise ValueError(
-                "Cannot resume a checkpoint trained with unsuccessful episodes; start fresh"
+                "Resume checkpoint used a different training-data policy; start fresh"
             )
         for name in ["dataset", "checkpoint", "horizon", "seed"]:
             if saved["config"][name] != getattr(cfg, name):
@@ -398,6 +418,8 @@ def train(cfg, resume=None):
                 replay.add(
                     {key: shard[key] for key in shard.files},
                     json.loads(metadata_path.read_text()),
+                    keep_failures=cfg.online_failures_for_model,
+                    imitate_successes=cfg.online_successes_for_imitation,
                 )
     output.mkdir(parents=True)
     latest = output.parent / "latest"
@@ -407,7 +429,7 @@ def train(cfg, resume=None):
     (output / "data_policy.json").write_text(
         json.dumps(
             {
-                "policy": "strict_success_only_v1",
+                "policy": data_policy(cfg),
                 "expert_training_episodes": expert_episode_count,
                 "expert_training_transitions": expert_transition_count,
                 "restored_online_training_episodes": len(replay.episodes)
@@ -417,7 +439,15 @@ def train(cfg, resume=None):
                 "unsuccessful_training_episodes": sum(
                     not replay.is_success(e["meta"]) for e in replay.episodes
                 ),
-                "online_unsuccessful": "discarded before replay and disk archive",
+                "online_unsuccessful": (
+                    "kept in replay as world-model/critic data only, never imitated"
+                    if cfg.online_failures_for_model
+                    else "discarded before replay and disk archive"
+                ),
+                "imagination_start_states": (
+                    "all replay episodes" if cfg.imagine_from_all else "successful episodes only"
+                ),
+                "online_successes_imitated": cfg.online_successes_for_imitation,
                 "validation_episodes": len(validation.episodes),
                 "validation_used_for_fitting": False,
             },
@@ -546,15 +576,26 @@ def train(cfg, resume=None):
                 with torch.no_grad():
                     previous_actions = algorithm.actor(guard.history).detach()
                 batch = replay.sample(
-                    cfg.batch_size, window=1, imitation=True, device=cfg.device
+                    cfg.batch_size,
+                    window=1,
+                    imitation=not cfg.imagine_from_all,
+                    device=cfg.device,
+                )
+                anchor_batch = (
+                    replay.sample(cfg.batch_size, window=1, imitation=True, device=cfg.device)
+                    if cfg.imagine_from_all
+                    else batch
                 )
                 record.update(
                     algorithm.improve_policy(
                         batch,
-                        anchor_batch=batch,
+                        anchor_batch=anchor_batch,
                         anchor_weight=cfg.anchor_weight,
                         bootstrap_weight=cfg.bootstrap_weight,
                         fit_critic=False,
+                        failure_track_weight=(
+                            cfg.failure_track_weight if cfg.imagine_from_all else None
+                        ),
                     )
                 )
                 record.update(
@@ -588,9 +629,17 @@ def train(cfg, resume=None):
                     )
                     record["online_successes_added"] = 0
                     record["online_unsuccessful_discarded"] = 0
+                    record["online_failures_kept"] = 0
                     for arrays, meta in episodes:
-                        if not replay.add(arrays, meta):
-                            record["online_unsuccessful_discarded"] += 1
+                        stored = replay.add(
+                            arrays,
+                            meta,
+                            keep_failures=cfg.online_failures_for_model,
+                            imitate_successes=cfg.online_successes_for_imitation,
+                        )
+                        if not replay.is_success(meta):
+                            key = "online_failures_kept" if stored else "online_unsuccessful_discarded"
+                            record[key] += 1
                             continue
                         record["online_successes_added"] += 1
                         import numpy as np
