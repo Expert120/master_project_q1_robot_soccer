@@ -56,11 +56,16 @@ class Canvas:
         self.font = ImageFont.load_default(size=max(14, height // 30))
         self.big = ImageFont.load_default(size=max(22, height // 16))
         self.renderer = None
+        self.black_frames = 0
 
     def bind(self, model):
         if self.blank:
             return
         import mujoco
+
+        if self.renderer is not None:  # free the previous GL context first
+            self.renderer.close()
+            self.renderer = None
 
         model.vis.global_.offwidth = max(model.vis.global_.offwidth, self.width)
         model.vis.global_.offheight = max(model.vis.global_.offheight, self.height)
@@ -74,7 +79,12 @@ class Canvas:
         self.camera.lookat[:] = lookat
         self.camera.distance, self.camera.azimuth, self.camera.elevation = distance, azimuth, elevation
         self.renderer.update_scene(data, self.camera)
-        return self.renderer.render().copy()
+        frame = self.renderer.render().copy()
+        if frame.max() < 8:
+            self.black_frames += 1
+            if self.black_frames == 1:
+                print("WARNING: rendered frame is black; try MUJOCO_GL=egl or --only kick", flush=True)
+        return frame
 
     def label(self, frame, lines, footer=None):
         from PIL import Image, ImageDraw
@@ -102,13 +112,14 @@ class Canvas:
 
 
 class Film:
-    def __init__(self, out_dir: Path):
+    def __init__(self, out_dir: Path, name: str = "emen7030_results.mp4"):
         import imageio
 
         self.imageio = imageio
         self.out_dir = out_dir
+        self.name = name
         (out_dir / "clips").mkdir(parents=True, exist_ok=True)
-        self.full = imageio.get_writer(out_dir / "emen7030_results.mp4", fps=FPS, codec="libx264", quality=8,
+        self.full = imageio.get_writer(out_dir / name, fps=FPS, codec="libx264", quality=8,
                                        macro_block_size=8)
         self.clip = None
         self.seconds = 0.0
@@ -292,6 +303,7 @@ def main(argv=None) -> int:
     parser.add_argument("--height", type=int, default=720, help="keep width and height multiples of 8")
     parser.add_argument("--out", type=Path, default=ROOT / "video")
     parser.add_argument("--blank", action="store_true", help="skip rendering (pipeline test without OpenGL)")
+    parser.add_argument("--only", choices=("pole", "kick"), help="record one task only (its own video file)")
     args = parser.parse_args(argv)
 
     pole_report = json.loads(args.pole_json.read_text())
@@ -304,8 +316,18 @@ def main(argv=None) -> int:
     kick_eps = [e - 1 for e in args.kick_episodes] if args.kick_episodes else pick_kick(kick_report)
 
     canvas = Canvas(args.width, args.height, args.blank)
-    film = Film(args.out)
+    film = Film(args.out, f"emen7030_{args.only}_only.mp4" if args.only else "emen7030_results.mp4")
     manifest = []
+    if args.only:
+        report, name, checkpoint = (pole_report, args.pole_name, args.pole_checkpoint) if args.only == "pole" else \
+            (kick_report, args.kick_name, args.kick_checkpoint)
+        title = "Pole weaving" if args.only == "pole" else "Soccer kicking"
+        film.add(canvas.card(f"{title}: aggregate result", summary_lines(report, args.only) + [
+            f"Policy: {name}", f"Checkpoint SHA-256 {sha(checkpoint)[:16]}..."]), FPS * 7)
+        (record_pole if args.only == "pole" else record_kick)(
+            canvas, film, checkpoint, report, pole_eps if args.only == "pole" else kick_eps, name, manifest)
+        film.close()
+        return finish(args, film, canvas, manifest, f"manifest_{args.only}.json")
     film.add(canvas.card("Q1 humanoid: S-shaped pole weaving and soccer kicking", [
         "EMEN 7030 group project results video. All clips are rendered from the submitted checkpoints",
         "in the course simulator, replaying episodes of the official 40-episode evaluation.",
@@ -322,11 +344,17 @@ def main(argv=None) -> int:
     film.add(canvas.card("Summary", summary_lines(pole_report, "pole")[1:3] + [""] + summary_lines(kick_report, "kick")[1:3]),
              FPS * 6)
     film.close()
-    (args.out / "manifest.json").write_text(json.dumps(dict(seconds=round(film.seconds, 1), clips=manifest), indent=2) + "\n")
+    return finish(args, film, canvas, manifest, "manifest.json")
+
+
+def finish(args, film, canvas, manifest, manifest_name):
+    (args.out / manifest_name).write_text(json.dumps(dict(seconds=round(film.seconds, 1), clips=manifest), indent=2) + "\n")
     bad = [m["clip"] for m in manifest if not m["matches_official"]]
-    print(f"\nVideo {film.seconds / 60:.1f} min -> {args.out / 'emen7030_results.mp4'}")
+    print(f"\nVideo {film.seconds / 60:.1f} min -> {args.out / film.name}")
     print("All replays match the official results." if not bad else f"MISMATCH with official JSON: {bad}")
-    return 0 if not bad else 1
+    if canvas.black_frames:
+        print(f"WARNING: {canvas.black_frames} black frames. Re-run with MUJOCO_GL=egl, or record kicking alone: --only kick")
+    return 0 if not bad and not canvas.black_frames else 1
 
 
 if __name__ == "__main__":
