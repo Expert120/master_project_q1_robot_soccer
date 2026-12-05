@@ -280,6 +280,15 @@ def record_kick(canvas, film, checkpoint, report, episodes, name, manifest):
         print(f"{tag}: {outcome}", flush=True)
 
 
+def clip_note(report, episodes):
+    """Say how the chosen clips split, next to the official 40-episode split."""
+    rows = {row["episode"]: row for row in report["episodes"]}
+    goals = sum(1 for e in episodes if rows.get(e, {}).get("success"))
+    o = report["overall"]
+    return (f"The next {len(episodes)} clips: {goals} goals and {len(episodes) - goals} failures "
+            f"(official: {o['successes']} goals in {o['episodes']} episodes).")
+
+
 def pick_kick(report):
     rows = report["episodes"]
     def first(test):
@@ -339,7 +348,7 @@ def main(argv=None) -> int:
     record_pole(canvas, film, args.pole_checkpoint, pole_report, pole_eps, args.pole_name, manifest)
     film.add(canvas.card("Soccer kicking: aggregate result", summary_lines(kick_report, "kick") + [
         f"Policy: {args.kick_name}", f"Checkpoint SHA-256 {sha(args.kick_checkpoint)[:16]}...",
-        "Successes are the minority: the clips show one success and two typical failures."]), FPS * 8)
+        clip_note(kick_report, kick_eps)]), FPS * 8)
     record_kick(canvas, film, args.kick_checkpoint, kick_report, kick_eps, args.kick_name, manifest)
     film.add(canvas.card("Summary", summary_lines(pole_report, "pole")[1:3] + [""] + summary_lines(kick_report, "kick")[1:3]),
              FPS * 6)
