@@ -32,13 +32,14 @@ def main(argv=None) -> int:
     parser.add_argument("--challenger", type=Path, required=True)
     parser.add_argument("--incumbent", type=Path, default=SUBMITTED)
     parser.add_argument("--episodes", type=int, default=600)
+    parser.add_argument("--seed", type=int, default=SEED, help="first seed of the comparison block")
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--output", type=Path, default=Path("logs/emen7030/results/kick-final-comparison.json"))
     args = parser.parse_args(argv)
     from q1_soccer.rollout import NativeRollouts
     from q1_soccer.starts import PUBLIC_EVALUATION_SEEDS
 
-    seeds = [SEED + i for i in range(args.episodes)]
+    seeds = [args.seed + i for i in range(args.episodes)]
     assert not set(seeds) & set(PUBLIC_EVALUATION_SEEDS)
     rollouts = NativeRollouts(args.workers)
     rows = {}

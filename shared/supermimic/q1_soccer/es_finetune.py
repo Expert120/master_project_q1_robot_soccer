@@ -75,7 +75,10 @@ def _init_worker(state_dict):
     _WORKER["policy"] = policy.eval().requires_grad_(False)
 
 
-def _episode(policy, seed: int, horizon_s: float | None) -> dict:
+DEFAULT_SHAPE = dict(out_penalty=0.0, goal_bonus=2.0, progress_cap=1.0)
+
+
+def _episode(policy, seed: int, horizon_s: float | None, shape: dict = DEFAULT_SHAPE) -> dict:
     from .models import RuntimePolicy
     from .starts import make_player
 
@@ -99,24 +102,25 @@ def _episode(policy, seed: int, horizon_s: float | None) -> dict:
             closest = min(closest, float(np.linalg.norm(q[root:root + 2] - q[ball:ball + 2])))
     progress = g0 - float(np.linalg.norm(q[ball:ball + 2] - goal))
     approach = (d0 - closest) / max(d0, 0.3)
-    fitness = (-1.0 if cause == "fall" else 0.5) + float(np.clip(approach, 0, 1)) \
-        + float(np.clip(progress, 0, 1)) + (2.0 if cause == "goal" else 0.0)
+    base = -1.0 if cause == "fall" else 0.5 - (shape["out_penalty"] if cause == "out" else 0.0)
+    fitness = base + float(np.clip(approach, 0, 1)) + float(np.clip(progress, 0, shape["progress_cap"])) \
+        + (shape["goal_bonus"] if cause == "goal" else 0.0)
     return dict(seed=seed, cause=cause, steps=steps, fitness=fitness, approach=approach, progress=progress)
 
 
 def _score(task):
-    vector, seeds, horizon_s = task
+    vector, seeds, horizon_s, shape = task
     policy = copy.deepcopy(_WORKER["policy"])
     _set_flat(policy.decoder, vector)
     from .models import RuntimePolicy
 
     runtime = RuntimePolicy(policy)
-    rows = [_episode(runtime, seed, horizon_s) for seed in seeds]
+    rows = [_episode(runtime, seed, horizon_s, shape) for seed in seeds]
     return float(np.mean([row["fitness"] for row in rows])), rows
 
 
 def _validate(pool, base, seeds, chunk):
-    tasks = [(base, seeds[i:i + chunk], None) for i in range(0, len(seeds), chunk)]
+    tasks = [(base, seeds[i:i + chunk], None, DEFAULT_SHAPE) for i in range(0, len(seeds), chunk)]
     rows = [row for _, part in pool.map(_score, tasks) for row in part]
     return dict(
         episodes=len(rows),
@@ -156,6 +160,11 @@ def main(argv=None) -> int:
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--seed", type=int, default=7030101)
     parser.add_argument("--hours", type=float, default=0.0, help="stop after this many hours (0 = no limit)")
+    parser.add_argument("--train-seed", type=int, default=TRAIN_SEED)
+    parser.add_argument("--validation-seed", type=int, default=VALIDATION_SEED)
+    parser.add_argument("--out-penalty", type=float, default=0.0, help="subtracted when the ball leaves the field")
+    parser.add_argument("--goal-bonus", type=float, default=2.0)
+    parser.add_argument("--progress-cap", type=float, default=1.0, help="metres of ball progress rewarded")
     args = parser.parse_args(argv)
 
     policy, saved = load_actor(args.init)
@@ -173,7 +182,8 @@ def main(argv=None) -> int:
     v = np.zeros_like(base) if state["adam_v"] is None else state["adam_v"].numpy().astype(np.float64)
     (args.output / "config.json").write_text(json.dumps(dict(vars(args), init=str(args.init),
         source_sha256=source["sha256"]), indent=2, default=str) + "\n")
-    validation_seeds = [VALIDATION_SEED + i for i in range(args.validation_episodes)]
+    validation_seeds = [args.validation_seed + i for i in range(args.validation_episodes)]
+    shape = dict(out_penalty=args.out_penalty, goal_bonus=args.goal_bonus, progress_cap=args.progress_cap)
     started = time.monotonic()
     context = multiprocessing.get_context("spawn")
     with context.Pool(args.workers, initializer=_init_worker, initargs=(policy.state_dict(),)) as pool, \
@@ -191,8 +201,8 @@ def main(argv=None) -> int:
             g = state["generation"] + 1
             rng = np.random.default_rng([args.seed, g])
             noise = rng.standard_normal((args.pairs, base.size))
-            seeds = [TRAIN_SEED + (g * args.starts + i) % 400_000 for i in range(args.starts)]
-            tasks = [(base + sign * args.sigma * eps, seeds, args.horizon_s) for eps in noise for sign in (1, -1)]
+            seeds = [args.train_seed + (g * args.starts + i) % 40_000 for i in range(args.starts)]
+            tasks = [(base + sign * args.sigma * eps, seeds, args.horizon_s, shape) for eps in noise for sign in (1, -1)]
             t0 = time.monotonic()
             results = pool.map(_score, tasks)
             fitness = np.array([f for f, _ in results]).reshape(args.pairs, 2)
