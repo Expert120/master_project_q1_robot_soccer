@@ -16,7 +16,7 @@ Default selection (override with --pole-episodes / --kick-episodes):
   pole weaving: the first two official episodes (all 40 succeed)
   kicking: the first verified success, the first fall and the first timeout
 
-Output: logs/emen7030/video/clips/*.mp4, logs/emen7030/video/emen7030_results.mp4,
+Output: logs/emen7030/video/clips/*.mp4, logs/emen7030/video/emen7029_results.mp4,
 logs/emen7030/video/manifest.json.
 """
 
@@ -112,7 +112,7 @@ class Canvas:
 
 
 class Film:
-    def __init__(self, out_dir: Path, name: str = "emen7030_results.mp4"):
+    def __init__(self, out_dir: Path, name: str = "emen7029_results.mp4"):
         import imageio
 
         self.imageio = imageio
@@ -325,7 +325,7 @@ def main(argv=None) -> int:
     kick_eps = [e - 1 for e in args.kick_episodes] if args.kick_episodes else pick_kick(kick_report)
 
     canvas = Canvas(args.width, args.height, args.blank)
-    film = Film(args.out, f"emen7030_{args.only}_only.mp4" if args.only else "emen7030_results.mp4")
+    film = Film(args.out, f"emen7029_{args.only}_only.mp4" if args.only else "emen7029_results.mp4")
     manifest = []
     if args.only:
         report, name, checkpoint = (pole_report, args.pole_name, args.pole_checkpoint) if args.only == "pole" else \
