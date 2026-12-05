@@ -1,4 +1,4 @@
-"""EMEN 7030: start distributions for training-time rollouts.
+"""EMEN7029: start distributions for training-time rollouts.
 
 The registered trainer validates candidates and collects online data from the
 expert's "reference" resets: a mid-stride walking frame anywhere on the field.

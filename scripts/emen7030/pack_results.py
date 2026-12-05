@@ -1,4 +1,4 @@
-"""Pack every small EMEN 7030 result file into one zip for the report.
+"""Pack every small EMEN7029 result file into one zip for the report.
 
     python3 scripts/emen7030/pack_results.py
 

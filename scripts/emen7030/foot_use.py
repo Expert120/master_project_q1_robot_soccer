@@ -1,4 +1,4 @@
-"""Which foot touches the ball?  Foot-use statistics for the EMEN 7030 report.
+"""Which foot touches the ball?  Foot-use statistics for the EMEN7029 report.
 
     python scripts/emen7030/foot_use.py dataset
         expert successes in shared/supermimic/expert/datasets/q1_bounded_v1

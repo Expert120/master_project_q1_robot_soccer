@@ -1,4 +1,4 @@
-"""Record the EMEN 7030 results-video clips from the submitted checkpoints.
+"""Record the EMEN7029 results-video clips from the submitted checkpoints.
 
     python scripts/emen7030/record_video.py
     MUJOCO_GL=egl python scripts/emen7030/record_video.py     # if no window system
@@ -338,7 +338,7 @@ def main(argv=None) -> int:
         film.close()
         return finish(args, film, canvas, manifest, f"manifest_{args.only}.json")
     film.add(canvas.card("Q1 humanoid: S-shaped pole weaving and soccer kicking", [
-        "EMEN 7030 group project results video. All clips are rendered from the submitted checkpoints",
+        "EMEN7029 group project results video. All clips are rendered from the submitted checkpoints",
         "in the course simulator, replaying episodes of the official 40-episode evaluation.",
         "Clips play at 1.0x real time (50 frames per second). Labels give task, policy, checkpoint,",
         "official episode number and seed.",

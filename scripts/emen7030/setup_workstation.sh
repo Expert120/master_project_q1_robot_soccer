@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: set up a fresh Linux / WSL machine and start the full training plan.
+# EMEN7029: set up a fresh Linux / WSL machine and start the full training plan.
 #
 # On the workstation, in a terminal (no clone needed first):
 #

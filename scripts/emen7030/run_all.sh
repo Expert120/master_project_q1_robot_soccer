@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: train every pole-weaving config x seed, then evaluate each result.
+# EMEN7029: train every pole-weaving config x seed, then evaluate each result.
 #
 # Run from the repository root inside the env_q1 environment:
 #

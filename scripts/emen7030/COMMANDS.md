@@ -1,4 +1,4 @@
-# EMEN 7030 workstation commands
+# EMEN7029 workstation commands
 
 Copy each grey box as a whole and paste it into the terminal (right-click → Paste,
 or Ctrl+Shift+V). Press Enter after each box.

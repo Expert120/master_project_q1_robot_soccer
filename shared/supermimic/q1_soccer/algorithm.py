@@ -50,7 +50,7 @@ class SoccerSuperMimic(SuperMimic):
         failure_track_weight=None,
     ):
         state = batch.states[:, 0].detach()
-        # EMEN 7030: when imagination also starts from unsuccessful episodes,
+        # EMEN7029: when imagination also starts from unsuccessful episodes,
         # do not reward tracking their (failing) future motion.
         track_weight = 1.0
         if failure_track_weight is not None:

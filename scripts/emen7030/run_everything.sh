@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: run the kicking and pole-weaving plans one after the other.
+# EMEN7029: run the kicking and pole-weaving plans one after the other.
 #
 #   mkdir -p logs/emen7030
 #   nohup bash scripts/emen7030/run_everything.sh > logs/emen7030/run_everything.log 2>&1 &

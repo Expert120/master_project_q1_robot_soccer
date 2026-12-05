@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030 option A: start optA and optA-boot005 (seed 7030101) in parallel,
+# EMEN7029 option A: start optA and optA-boot005 (seed 7030101) in parallel,
 # alongside whatever kicking queue is already running.
 #   bash scripts/emen7030/start_optA.sh
 # Logs: logs/emen7030/run_kicking_optA.log, run_kicking_optA-boot005.log

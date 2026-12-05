@@ -1,4 +1,4 @@
-"""Merge EMEN 7030 stress/acceptance results into one CSV.
+"""Merge EMEN7029 stress/acceptance results into one CSV.
 
     python scripts/emen7030/summarize.py logs/emen7030/results
 

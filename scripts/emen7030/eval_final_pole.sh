@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: evaluate the FINAL trained checkpoint (latest.pt, update 2500) of
+# EMEN7029: evaluate the FINAL trained checkpoint (latest.pt, update 2500) of
 # every finished pole run.  best.pt is selected by tracking RMSE and for 5 of 9
 # runs is the update-25 checkpoint, i.e. the untouched warmup actor.
 #

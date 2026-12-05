@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: ES round 2 (goal-focused) from the round-1 ES policy, in the background.
+# EMEN7029: ES round 2 (goal-focused) from the round-1 ES policy, in the background.
 #   bash scripts/emen7030/start_es2.sh
 # 12 s practice games, ball out of bounds penalised, larger goal bonus, progress
 # rewarded up to 3 m.  New seed blocks: training 9.55M+, checks 9.65M+.

@@ -65,16 +65,16 @@ class TrainConfig:
     max_base_height_rmse: float = 0.02
     max_base_orientation_rmse: float = 0.12
     max_critic_relative_rmse: float = 0.35
-    # EMEN 7030: start distribution of checkpoint-selection rollouts and of
+    # EMEN7029: start distribution of checkpoint-selection rollouts and of
     # online data ("reference" = registered behaviour, "matched" = standing
     # starts near the ball like the course evaluation, see starts.py).
     validation_start: str = "reference"
     online_start: str = "reference"
-    # EMEN 7030: the registered trainer halves the actor learning rate after
+    # EMEN7029: the registered trainer halves the actor learning rate after
     # every rejected candidate (floor 1e-9); 1.0 keeps it constant.
     rejection_lr_decay: float = 0.5
     min_actor_learning_rate: float = 1e-9
-    # EMEN 7030 option A (all off = registered behaviour):
+    # EMEN7029 option A (all off = registered behaviour):
     # imagine_from_all - imagined policy rollouts start from every replay
     #   episode (incl. standing-start and failed ones), imitation anchor still
     #   uses successful episodes only; tracking reward on unsuccessful clips is

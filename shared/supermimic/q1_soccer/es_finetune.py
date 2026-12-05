@@ -1,4 +1,4 @@
-"""EMEN 7030: evolution-strategies fine-tuning of kicking gait initiation.
+"""EMEN7029: evolution-strategies fine-tuning of kicking gait initiation.
 
 Model-free, in the native MuJoCo simulator (no world model).  The camera
 encoder stays frozen; only the 138k-parameter decoder is perturbed.  Each

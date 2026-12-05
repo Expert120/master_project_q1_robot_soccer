@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030 phase 2: kicking step-size test + reduced pole plan.
+# EMEN7029 phase 2: kicking step-size test + reduced pole plan.
 #
 # Run from the repository root with the env_q1 environment active:
 #   bash scripts/emen7030/start_phase2.sh            # kicking and pole in parallel
@@ -16,7 +16,7 @@ python -c "import torch, mujoco" 2>/dev/null || { echo "Activate env_q1 first.";
 warm=logs/emen7030/kick/matched/s7030101/latest/last.pt
 [[ -f $warm ]] || { echo "Missing $warm (finished matched run needed)."; exit 2; }
 if pgrep -f "scripts/emen7030/run_(everything|all|kicking)\.sh" >/dev/null; then
-  echo "EMEN 7030 training is already running:"; pgrep -af "scripts/emen7030/run_"; exit 1
+  echo "EMEN7029 training is already running:"; pgrep -af "scripts/emen7030/run_"; exit 1
 fi
 mkdir -p logs/emen7030
 KICK_CONFIGS=${KICK_CONFIGS:-"matched-lr1e-3 matched-lr1e-4"}

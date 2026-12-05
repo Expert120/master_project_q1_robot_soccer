@@ -201,7 +201,7 @@ class ExpertReplay:
     def add(self, arrays, meta, *, keep_failures=False, imitate_successes=False):
         """Online training episodes share this same contract and boundary logic.
 
-        EMEN 7030 options (both off = registered behaviour): ``keep_failures``
+        EMEN7029 options (both off = registered behaviour): ``keep_failures``
         stores unsuccessful episodes as dynamics/critic data only (they never
         enter ``successes``); ``imitate_successes`` also indexes online
         successes for imitation and imagination start states.

@@ -1,4 +1,4 @@
-"""Opt-in training changes for the pole-weaving course (EMEN 7030 project).
+"""Opt-in training changes for the pole-weaving course (EMEN7029 project).
 
 All options live under an optional ``"improvements"`` object in the pole
 config.  When the object is absent every option is off and training is

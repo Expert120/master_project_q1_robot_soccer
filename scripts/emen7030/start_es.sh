@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: start (or resume) the one ES gait-initiation attempt in the background.
+# EMEN7029: start (or resume) the one ES gait-initiation attempt in the background.
 #   bash scripts/emen7030/start_es.sh
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2

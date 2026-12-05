@@ -1,4 +1,4 @@
-"""Compact EMEN 7030 results table for a terminal photo.
+"""Compact EMEN7029 results table for a terminal photo.
 
     python3 scripts/emen7030/results_brief.py
 

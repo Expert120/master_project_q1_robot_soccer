@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: train every soccer-kicking config x seed, then run the official
+# EMEN7029: train every soccer-kicking config x seed, then run the official
 # 40-episode course evaluation on each result.
 #
 # Run from the repository root inside the env_q1 environment:

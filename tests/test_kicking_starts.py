@@ -1,4 +1,4 @@
-"""Tests for the EMEN 7030 matched-start kicking rollouts."""
+"""Tests for the EMEN7029 matched-start kicking rollouts."""
 
 from __future__ import annotations
 

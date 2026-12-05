@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: fill in missing kicking seeds in parallel (baseline s2, s3 and
+# EMEN7029: fill in missing kicking seeds in parallel (baseline s2, s3 and
 # matched-lr1e-4 s3).  Safe to re-run: finished runs are skipped, interrupted
 # ones resume, running ones are left alone.
 #   bash scripts/emen7030/start_final_seeds.sh

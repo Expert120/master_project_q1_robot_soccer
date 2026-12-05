@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EMEN 7030: once the running kicking queue finishes, train more seeds.
+# EMEN7029: once the running kicking queue finishes, train more seeds.
 #   bash scripts/emen7030/queue_kick_seeds.sh
 # Defaults: matched-lr1e-3, matched-lr1e-4 and matched-lr1e-3-anchor5,
 # seeds 7030102 7030103 (finished runs are skipped).
