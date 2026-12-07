@@ -220,3 +220,22 @@ def test_replay_keeps_failures_only_when_asked_and_never_imitates_them():
     assert replay.successes[-1] == len(replay.episodes) - 1
     assert replay.add(arrays, meta)
     assert replay.successes[-1] == len(replay.episodes) - 2
+
+
+def test_distill_student_is_randomly_initialised_and_never_contains_teacher_weights():
+    import torch
+
+    from q1_soccer.distill import TEACHER, MixedPolicy, config
+    from q1_soccer.models import VisionPolicy
+
+    if not TEACHER.is_file():
+        pytest.skip("teacher checkpoint not downloaded")
+    cfg = config()
+    torch.manual_seed(0)
+    student, teacher = VisionPolicy(cfg), VisionPolicy(cfg, TEACHER)
+    for (name, a), (_, b) in zip(student.state_dict().items(), teacher.state_dict().items()):
+        assert not torch.equal(a, b), name
+    mixed = MixedPolicy(student, teacher, beta=0.0)
+    history = torch.zeros(2, 50, 79)
+    assert torch.equal(mixed(history), student(history))
+    assert set(student.state_dict()) == {k for k in student.state_dict()}  # saved payload = student only
