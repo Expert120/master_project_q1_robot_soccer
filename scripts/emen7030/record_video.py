@@ -312,6 +312,7 @@ def main(argv=None) -> int:
     parser.add_argument("--height", type=int, default=720, help="keep width and height multiples of 8")
     parser.add_argument("--out", type=Path, default=ROOT / "video")
     parser.add_argument("--blank", action="store_true", help="skip rendering (pipeline test without OpenGL)")
+    parser.add_argument("--team", default="", help='team line for the title card, e.g. "Team: A, B, C"')
     parser.add_argument("--only", choices=("pole", "kick"), help="record one task only (its own video file)")
     args = parser.parse_args(argv)
 
@@ -342,7 +343,7 @@ def main(argv=None) -> int:
         "in the course simulator, replaying episodes of the official 40-episode evaluation.",
         "Clips play at 1.0x real time (50 frames per second). Labels give task, policy, checkpoint,",
         "official episode number and seed.",
-    ]), FPS * 6)
+    ] + ([""] + [args.team] if args.team else [])), FPS * 6)
     film.add(canvas.card("Pole weaving: aggregate result", summary_lines(pole_report, "pole") + [
         f"Policy: {args.pole_name}", f"Checkpoint SHA-256 {sha(args.pole_checkpoint)[:16]}..."]), FPS * 7)
     record_pole(canvas, film, args.pole_checkpoint, pole_report, pole_eps, args.pole_name, manifest)
