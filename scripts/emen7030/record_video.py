@@ -223,7 +223,7 @@ def record_pole(canvas, film, checkpoint, report, episodes, name, manifest):
         print(f"{tag}: {outcome}", flush=True)
 
 
-def record_kick(canvas, film, checkpoint, report, episodes, name, manifest):
+def record_kick(canvas, film, checkpoint, report, episodes, name, manifest, caption=""):
     import mujoco
     from course_evaluation.protocol import evaluation_plan
     from course_evaluation.runner import KICKING_DURATION_S
@@ -271,7 +271,7 @@ def record_kick(canvas, film, checkpoint, report, episodes, name, manifest):
                 f"Checkpoint SHA-256 {digest}...   Official episode {index + 1}/40, seed {row['seed']}",
                 f"Start: {start['distance']} m from ball, heading {start['heading_degrees']:+.0f} deg   "
                 f"Playback 1.0x real time   t = {k / FPS:5.2f} s",
-            ]))
+            ] + ([caption] if caption else [])))
         if frames:
             film.add(canvas.label(frames[-1], ["Final frame held for 2 s (not playback)"], outcome), FPS * 2)
         film.stop()
@@ -313,6 +313,7 @@ def main(argv=None) -> int:
     parser.add_argument("--out", type=Path, default=ROOT / "video")
     parser.add_argument("--blank", action="store_true", help="skip rendering (pipeline test without OpenGL)")
     parser.add_argument("--team", default="", help='team line for the title card, e.g. "Team: A, B, C"')
+    parser.add_argument("--kick-caption", default="", help="note shown on every kicking frame and the kicking card")
     parser.add_argument("--only", choices=("pole", "kick"), help="record one task only (its own video file)")
     args = parser.parse_args(argv)
 
@@ -335,7 +336,8 @@ def main(argv=None) -> int:
         film.add(canvas.card(f"{title}: aggregate result", summary_lines(report, args.only) + [
             f"Policy: {name}", f"Checkpoint SHA-256 {sha(checkpoint)[:16]}..."]), FPS * 7)
         (record_pole if args.only == "pole" else record_kick)(
-            canvas, film, checkpoint, report, pole_eps if args.only == "pole" else kick_eps, name, manifest)
+            canvas, film, checkpoint, report, pole_eps if args.only == "pole" else kick_eps, name, manifest,
+            *([] if args.only == "pole" else [args.kick_caption]))
         film.close()
         return finish(args, film, canvas, manifest, f"manifest_{args.only}.json")
     film.add(canvas.card("Q1 humanoid: S-shaped pole weaving and soccer kicking", [
@@ -349,8 +351,8 @@ def main(argv=None) -> int:
     record_pole(canvas, film, args.pole_checkpoint, pole_report, pole_eps, args.pole_name, manifest)
     film.add(canvas.card("Soccer kicking: aggregate result", summary_lines(kick_report, "kick") + [
         f"Policy: {args.kick_name}", f"Checkpoint SHA-256 {sha(args.kick_checkpoint)[:16]}...",
-        clip_note(kick_report, kick_eps)]), FPS * 8)
-    record_kick(canvas, film, args.kick_checkpoint, kick_report, kick_eps, args.kick_name, manifest)
+        clip_note(kick_report, kick_eps)] + ([args.kick_caption] if args.kick_caption else [])), FPS * 8)
+    record_kick(canvas, film, args.kick_checkpoint, kick_report, kick_eps, args.kick_name, manifest, args.kick_caption)
     film.add(canvas.card("Summary", summary_lines(pole_report, "pole")[1:3] + [""] + summary_lines(kick_report, "kick")[1:3]),
              FPS * 6)
     film.close()
