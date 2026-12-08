@@ -1,5 +1,8 @@
 # EMEN7029 group project: submission guide
 
+Team: Adedokun Segun Damilare (MC642323), Salaudeen Teslim Ademola (MC635687),
+LAM KA IAN (MC553914), Yang Chen (MC650129).
+
 Q1 humanoid, S-shaped pole weaving and soccer kicking. This file lists what we
 submit, how each checkpoint was produced and how to reproduce every number in
 the report. Folder names such as `scripts/emen7030/` and `logs/emen7030/` and
